@@ -144,7 +144,7 @@ export default function ScorePreview({
     .join(', ');
 
   return (
-    // The position and range-end selects provide equivalent keyboard access.
+    // The score handles note selection and clipboard shortcuts when focused.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-static-element-interactions
     <div
       className="el-score-preview"

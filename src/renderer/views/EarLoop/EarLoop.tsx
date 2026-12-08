@@ -44,8 +44,8 @@ export default function EarLoop(): JSX.Element {
   const [a, setA] = useState('0');
   const [b, setB] = useState('4');
   const [memo, setMemo] = useState('');
-  const [monitor, setMonitor] = useState(false);
-  const monitoring = useRef(false);
+  const [monitor, setMonitor] = useState(true);
+  const monitoring = useRef(monitor);
   const [displayGeneration, setDisplayGeneration] = useState(0);
   const [showDisplay, setShowDisplay] = useState(false);
   const [showNames, setShowNames] = useState(true);
@@ -895,13 +895,15 @@ export default function EarLoop(): JSX.Element {
                   <select
                     disabled={busy || data.recording}
                     value={data.device}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const device = e.target.value;
                       run(async () => {
                         live.current.stop();
-                        apply(await api().device(e.target.value));
+                        apply(await api().device(device));
                         setCount(0);
-                      })
-                    }
+                        if (device && monitoring.current) await live.current.ready();
+                      });
+                    }}
                   >
                     <option value="">Select a Keyboard</option>
                     {inputs

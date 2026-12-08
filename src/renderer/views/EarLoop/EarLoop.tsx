@@ -16,6 +16,7 @@ import {
   trackTempo,
   validRange,
 } from '../../../earloop/model';
+import type { ScoreNote } from '../../../earloop/score';
 import { useMidiRouting } from '../../contexts/MidiRouting';
 import { useSettings } from '../../contexts/Settings';
 import MidiMessageManagerProvider from '../../contexts/MidiMessageManager';
@@ -58,6 +59,7 @@ export default function EarLoop(): JSX.Element {
   const [count, setCount] = useState(0);
   const [playOriginal, setPlayOriginal] = useState(false);
   const [liveScore, setLiveScore] = useState<LiveScore>();
+  const [scoreClipboard, setScoreClipboard] = useState<ScoreNote[]>([]);
   const [automaticTakeId, setAutomaticTakeId] = useState<string>();
   const [scorePane, setScorePane] = useState<HTMLElement | null>(null);
   const [selectedHistory, setSelectedHistory] = useState('');
@@ -308,7 +310,10 @@ export default function EarLoop(): JSX.Element {
       } else await playback.current.play(take, playOriginal);
       if (token !== operation.current) return;
       heard.current[kind] = true;
-      setProgress((p) => ({ ...p, [kind]: kind === 'reference' ? s!.b - s!.a : takeDuration }));
+      setProgress((p) => ({
+        ...p,
+        [kind]: kind === 'reference' ? s!.b - s!.a : takeDuration,
+      }));
       if (heard.current.reference && heard.current.take && !s?.compared && !s?.completedAt)
         apply(await api().patch({ compared: true }));
       setStatus('Both recordings are ready for comparison.');
@@ -753,6 +758,8 @@ export default function EarLoop(): JSX.Element {
               defaults={settings.transcription}
               take={scoreSession.takes.at(-1)}
               previewTarget={scorePane}
+              clipboard={scoreClipboard}
+              setClipboard={setScoreClipboard}
               title={scoreTrack.title}
               liveNotes={
                 data.recording && scoreSession.id === s.id ? liveScore?.notes ?? [] : undefined

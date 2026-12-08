@@ -122,6 +122,26 @@
     margin: 0 auto;
   }
 
+  .el-score-preview [data-note-index] {
+    fill: transparent;
+    pointer-events: none;
+  }
+
+  .el-score-preview[data-editable] [data-note-index] {
+    cursor: pointer;
+    pointer-events: all;
+  }
+
+  .el-score-preview[data-editable] [data-note-index]:hover,
+  .el-score-preview [data-selected] {
+    fill: $color-primary-normal;
+    fill-opacity: 0.32;
+  }
+
+  .el-score-preview:focus-visible {
+    outline: $border-md solid $color-primary-normal;
+  }
+
   .el-feedback {
     display: flex;
     align-items: flex-start;

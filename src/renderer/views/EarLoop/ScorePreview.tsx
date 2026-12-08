@@ -13,7 +13,13 @@ import {
   Voice,
 } from 'vexflow';
 import { noteName } from '../../../earloop/model';
-import { SCORE_DURATIONS, ScoreMeter, ScoreNote, scoreMeasures } from '../../../earloop/score';
+import {
+  SCORE_DURATIONS,
+  SCORE_TICKS,
+  ScoreMeter,
+  ScoreNote,
+  scoreMeasures,
+} from '../../../earloop/score';
 import { noteToVex } from '../../components/Notation/utils';
 
 const NOTES_PER_LINE = 8;
@@ -35,12 +41,22 @@ export default function ScorePreview({
   score,
   meter,
   followEnd,
+  selection,
+  onSelect,
+  onKeyDown,
+  describedBy,
 }: {
   score: ScoreNote[];
   meter: ScoreMeter | undefined;
   followEnd: boolean;
+  selection?: { start: number; end: number };
+  onSelect?: (index: number | null, extend: boolean) => void;
+  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
+  describedBy?: string;
 }): JSX.Element {
   const container = useRef<HTMLDivElement>(null);
+  const start = selection?.start ?? 0;
+  const end = selection?.end ?? 0;
 
   useEffect(() => {
     const element = container.current;
@@ -56,6 +72,9 @@ export default function ScorePreview({
     const renderer = new Renderer(element, Renderer.Backends.SVG);
     renderer.resize(width, lineHeight * rows.length);
     const context = renderer.getContext();
+    const svg = element.querySelector('svg');
+    let sourceIndex = 0;
+    let remainingTicks = score.length ? SCORE_TICKS[score[0].duration] : 0;
 
     rows.forEach((row, line) => {
       const notes = row.map(staffNote);
@@ -77,9 +96,28 @@ export default function ScorePreview({
         new StaveTie({ last_note: notes[0] }).setContext(context).draw();
       row.forEach((note, index) => {
         if (note.tie)
-          new StaveTie({ first_note: notes[index], last_note: notes[index + 1] })
+          new StaveTie({
+            first_note: notes[index],
+            last_note: notes[index + 1],
+          })
             .setContext(context)
             .draw();
+        // A bar line may split one source note into multiple glyphs.
+        if (sourceIndex >= score.length) return;
+        const bounds = notes[index].getBoundingBox();
+        const hit = element.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        hit.dataset.noteIndex = String(sourceIndex);
+        hit.setAttribute('x', String(bounds.getX() - 4));
+        hit.setAttribute('y', String(bounds.getY() - 4));
+        hit.setAttribute('width', String(bounds.getW() + 8));
+        hit.setAttribute('height', String(Math.max(12, bounds.getH() + 8)));
+        hit.setAttribute('rx', '4');
+        svg?.appendChild(hit);
+        remainingTicks -= SCORE_TICKS[note.duration];
+        if (remainingTicks === 0) {
+          sourceIndex += 1;
+          if (sourceIndex < score.length) remainingTicks = SCORE_TICKS[score[sourceIndex].duration];
+        }
       });
     });
 
@@ -91,6 +129,13 @@ export default function ScorePreview({
     return () => element.replaceChildren();
   }, [score, meter, followEnd]);
 
+  useEffect(() => {
+    container.current?.querySelectorAll<SVGElement>('[data-note-index]').forEach((hit) => {
+      const index = Number(hit.dataset.noteIndex);
+      hit.toggleAttribute('data-selected', start <= index && index < end);
+    });
+  }, [score, meter, followEnd, start, end]);
+
   const description = score
     .map(
       ({ pitch, duration }) =>
@@ -99,11 +144,34 @@ export default function ScorePreview({
     .join(', ');
 
   return (
+    // The position and range-end selects provide equivalent keyboard access.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-static-element-interactions
     <div
       className="el-score-preview"
       ref={container}
-      role="img"
+      role={onSelect ? 'group' : 'img'}
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+      tabIndex={onSelect ? 0 : undefined}
+      data-editable={onSelect ? '' : undefined}
       aria-label={meter ? `${meter}/4 time, ${description}` : description || 'Blank staff'}
+      aria-describedby={onSelect ? describedBy : undefined}
+      onClick={
+        onSelect &&
+        ((event) => {
+          if (!(event.target instanceof Element)) return;
+          const hit = event.target.closest<SVGElement>('[data-note-index]');
+          event.currentTarget.focus({ preventScroll: true });
+          onSelect(hit ? Number(hit.dataset.noteIndex) : null, !!hit && event.shiftKey);
+        })
+      }
+      onKeyDown={onKeyDown}
     />
   );
 }
+
+ScorePreview.defaultProps = {
+  selection: undefined,
+  onSelect: undefined,
+  onKeyDown: undefined,
+  describedBy: undefined,
+};

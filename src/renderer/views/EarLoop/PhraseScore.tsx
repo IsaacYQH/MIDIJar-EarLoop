@@ -10,6 +10,7 @@ import {
   MAX_SCORE_PITCH,
   MIN_SCORE_PITCH,
   ORDERED_DURATIONS,
+  replaceScoreRange,
   SCORE_DURATIONS,
   ScoreDuration,
   ScoreMeter,
@@ -35,6 +36,8 @@ type Props = {
   defaults: TranscriptionSettings;
   take: Take | undefined;
   previewTarget: HTMLElement | null;
+  clipboard: ScoreNote[];
+  setClipboard: (notes: ScoreNote[]) => void;
   title: string;
   liveNotes: Note[] | undefined;
   automaticTakeId: string | undefined;
@@ -53,6 +56,8 @@ export default function PhraseScore({
   defaults,
   take,
   previewTarget,
+  clipboard,
+  setClipboard,
   title,
   liveNotes,
   automaticTakeId,
@@ -63,6 +68,7 @@ export default function PhraseScore({
 }: Props): JSX.Element {
   const editorId = useId();
   const [selected, setSelected] = useState<number | null>(null);
+  const [lastSelected, setLastSelected] = useState<number | null>(null);
   const [pitch, setPitch] = useState<number | null>(60);
   const [duration, setDuration] = useState<ScoreDuration>('q');
   const [saving, setSaving] = useState(false);
@@ -73,6 +79,7 @@ export default function PhraseScore({
   const [subdivision, setSubdivision] = useState<ScoreSubdivision>(defaults.quantization);
   const [mergeShortRests, setMergeShortRests] = useState(defaults.mergeShortRests);
   const [previewTakeId, setPreviewTakeId] = useState<string>();
+  const [draft, setDraft] = useState<{ takeId: string; score: ScoreNote[] }>();
   const [dismissedTakeId, setDismissedTakeId] = useState<string>();
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
@@ -88,18 +95,49 @@ export default function PhraseScore({
         score: transcribeTake(source, Number(bpm), inputMeter, subdivision, mergeShortRests),
       };
     } catch (error) {
-      return { error: error instanceof Error ? error.message : 'Could not generate the score.' };
+      return {
+        error: error instanceof Error ? error.message : 'Could not generate the score.',
+      };
     }
   }, [source, bpm, inputMeter, subdivision, mergeShortRests]);
-  const preview = transcription?.score;
+  const editedPreview = !live && source && draft?.takeId === take?.id ? draft : undefined;
+  const preview = editedPreview?.score ?? transcription?.score;
   const visibleScore = preview ?? (live ? emptyScore : score);
   const visibleMeter = live || preview ? inputMeter : meter;
   const visibleBpm = preview ? Number(bpm) : savedBpm;
   const closePreview = () => {
     setPreviewTakeId(undefined);
     setDismissedTakeId(automaticTakeId);
+    setDraft(undefined);
+    setSelected(null);
+    setLastSelected(null);
   };
-  const activeIndex = selected !== null && selected < score.length ? selected : null;
+  const activeIndex = selected !== null && selected < visibleScore.length ? selected : null;
+  const lastIndex =
+    activeIndex !== null && lastSelected !== null && lastSelected < visibleScore.length
+      ? lastSelected
+      : activeIndex;
+  const range =
+    activeIndex !== null && lastIndex !== null
+      ? {
+          start: Math.min(activeIndex, lastIndex),
+          end: Math.max(activeIndex, lastIndex) + 1,
+        }
+      : undefined;
+  const insertAt = range?.start ?? visibleScore.length;
+
+  const selectNote = (index: number | null, extend = false, notes = visibleScore) => {
+    if (extend && activeIndex !== null) {
+      setLastSelected(index);
+      return;
+    }
+    setSelected(index);
+    setLastSelected(null);
+    if (index !== null) {
+      setPitch(notes[index].pitch);
+      setDuration(notes[index].duration);
+    }
+  };
 
   const persist = async (next: ScoreNote[], nextMeter = meter, nextBpm = savedBpm) => {
     setSaving(true);
@@ -107,13 +145,54 @@ export default function PhraseScore({
     try {
       await save(cleanScoreTies(next), nextMeter, nextBpm);
       closePreview();
-      setSelected(null);
       setStatus('saved');
+      return true;
     } catch {
       setStatus('failed');
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  const edit = async (next: ScoreNote[]) => {
+    if (live || saving) return false;
+    if (preview && take) {
+      setDraft({ takeId: take.id, score: cleanScoreTies(next) });
+      setStatus(null);
+      return true;
+    }
+    return persist(next);
+  };
+
+  const canPaste =
+    clipboard.length > 0 && visibleScore.length + clipboard.length <= MAX_SCORE_NOTES;
+  const copyNotes = async (cut: boolean) => {
+    if (!range || live || saving) return;
+    const notes = cleanScoreTies(visibleScore.slice(range.start, range.end));
+    if (cut) {
+      const remaining = replaceScoreRange(visibleScore, range.start, range.end);
+      if (!(await edit(remaining))) return;
+      selectNote(range.start < remaining.length ? range.start : null, false, remaining);
+    }
+    setClipboard(notes);
+  };
+  const pasteNotes = async () => {
+    if (!canPaste || !(await edit(replaceScoreRange(visibleScore, insertAt, insertAt, clipboard))))
+      return;
+    setSelected(insertAt);
+    setLastSelected(insertAt + clipboard.length - 1);
+    setPitch(clipboard[0].pitch);
+    setDuration(clipboard[0].duration);
+  };
+  const scoreKeys = async (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if ((!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey) return;
+    const key = event.key.toLowerCase();
+    if (!['x', 'c', 'v'].includes(key)) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    if (key === 'v') await pasteNotes();
+    else await copyNotes(key === 'x');
   };
 
   const updateTempo = (value: string) => {
@@ -142,11 +221,18 @@ export default function PhraseScore({
     }
   };
   const tapEstimate = estimateTapBpm(tempoTaps);
+  const noteOptions = visibleScore.map((note, index) => (
+    <option key={index} value={index}>
+      {index + 1}. {note.pitch === null ? 'Rest' : noteName(note.pitch)} ·{' '}
+      {SCORE_DURATIONS[note.duration]}
+    </option>
+  ));
   let tapHint = 'Click or press Space on each beat';
   if (tempoTaps.length === 1) tapHint = 'Tap again';
   if (tapEstimate !== undefined) tapHint = `Estimated: ${tapEstimate} BPM`;
   let scoreTitle = preview ? 'Score Preview' : 'Score';
   if (live) scoreTitle = 'Live Score';
+  const noteAction = activeIndex === null ? 'Add' : 'Update';
 
   return (
     <details className="el-extra el-score" open={!!take?.notes.length || live || !!toggleRecording}>
@@ -160,9 +246,61 @@ export default function PhraseScore({
                 <span className="el-score-title">{title}</span>
               </CardHeader>
               <CardContent>
-                <ScorePreview score={visibleScore} meter={visibleMeter} followEnd={live} />
+                {!live && (visibleScore.length > 0 || clipboard.length > 0) && (
+                  <>
+                    <div className="el-actions">
+                      <Button
+                        size="sm"
+                        type="button"
+                        disabled={!range || saving}
+                        onClick={() => copyNotes(true)}
+                      >
+                        Cut
+                      </Button>
+                      <Button
+                        size="sm"
+                        type="button"
+                        disabled={!range || saving}
+                        onClick={() => copyNotes(false)}
+                      >
+                        Copy
+                      </Button>
+                      <Button
+                        size="sm"
+                        type="button"
+                        disabled={!canPaste || saving}
+                        onClick={pasteNotes}
+                      >
+                        {range ? 'Paste Before' : 'Paste at End'}
+                      </Button>
+                      {range && (
+                        <span className="el-hint" role="status">
+                          Selected:{' '}
+                          {range.end === range.start + 1
+                            ? range.end
+                            : `${range.start + 1}–${range.end}`}
+                        </span>
+                      )}
+                    </div>
+                    {visibleScore.length > 0 && (
+                      <p id={`${editorId}-selection-help`} className="el-hint">
+                        Click a note, then Shift-click to select a range. Use ⌘X, ⌘C or ⌘V with the
+                        score focused.
+                      </p>
+                    )}
+                  </>
+                )}
+                <ScorePreview
+                  score={visibleScore}
+                  meter={visibleMeter}
+                  followEnd={live}
+                  selection={range}
+                  onSelect={live || saving ? undefined : selectNote}
+                  onKeyDown={live || saving ? undefined : scoreKeys}
+                  describedBy={visibleScore.length > 0 ? `${editorId}-selection-help` : undefined}
+                />
                 {transcription?.error && <p role="alert">{transcription.error}</p>}
-                {!live && visibleScore.length > 0 && (
+                {!live && (preview || visibleScore.length > 0) && (
                   <div className="el-actions">
                     {preview && (
                       <Button
@@ -175,9 +313,11 @@ export default function PhraseScore({
                         {score.length ? 'Replace Saved Score' : 'Save Score'}
                       </Button>
                     )}
-                    <Button size="sm" type="button" disabled={exporting} onClick={download}>
-                      Export MusicXML
-                    </Button>
+                    {visibleScore.length > 0 && (
+                      <Button size="sm" type="button" disabled={exporting} onClick={download}>
+                        Export MusicXML
+                      </Button>
+                    )}
                     {preview && (
                       <Button size="sm" type="button" disabled={saving} onClick={closePreview}>
                         Discard Preview
@@ -197,7 +337,7 @@ export default function PhraseScore({
               <Button
                 size="sm"
                 type="button"
-                disabled={recordingDisabled || saving}
+                disabled={recordingDisabled || saving || !!editedPreview}
                 intent={live ? 'danger' : 'primary'}
                 onClick={toggleRecording}
               >
@@ -208,7 +348,10 @@ export default function PhraseScore({
               onSubmit={(event) => {
                 event.preventDefault();
                 setStatus(null);
-                if (take && !live) setPreviewTakeId(take.id);
+                if (take && !live) {
+                  selectNote(null);
+                  setPreviewTakeId(take.id);
+                }
               }}
             >
               <div className="el-actions">
@@ -223,6 +366,7 @@ export default function PhraseScore({
                       max="300"
                       step="any"
                       value={bpm}
+                      disabled={!!editedPreview}
                       required
                       onChange={(value) => {
                         updateTempo(value);
@@ -235,6 +379,7 @@ export default function PhraseScore({
                     type="button"
                     aria-describedby={`${editorId}-tap-hint`}
                     onClick={tapTempo}
+                    disabled={!!editedPreview}
                     onKeyDown={(event) => {
                       if (event.repeat && (event.key === ' ' || event.key === 'Enter'))
                         event.preventDefault();
@@ -262,6 +407,7 @@ export default function PhraseScore({
                   <select
                     id={`${editorId}-meter`}
                     value={inputMeter}
+                    disabled={!!editedPreview}
                     onChange={(event) => setInputMeter(Number(event.target.value) as ScoreMeter)}
                   >
                     <option value="2">2/4</option>
@@ -274,6 +420,7 @@ export default function PhraseScore({
                   <select
                     id={`${editorId}-subdivision`}
                     value={subdivision}
+                    disabled={!!editedPreview}
                     onChange={(event) =>
                       setSubdivision(Number(event.target.value) as ScoreSubdivision)
                     }
@@ -293,6 +440,7 @@ export default function PhraseScore({
                   id={`${editorId}-merge-rests`}
                   type="checkbox"
                   checked={mergeShortRests}
+                  disabled={!!editedPreview}
                   onChange={(event) => setMergeShortRests(event.target.checked)}
                 />
                 Merge Short Rests
@@ -310,28 +458,29 @@ export default function PhraseScore({
           <select
             id={`${editorId}-position`}
             value={activeIndex ?? ''}
-            disabled={saving}
+            disabled={live || saving}
             onChange={(event) => {
               const { value } = event.target;
-              const index = value === '' ? null : Number(value);
-              setSelected(index);
-              if (index !== null) {
-                setPitch(score[index].pitch);
-                setDuration(score[index].duration);
-              }
+              selectNote(value === '' ? null : Number(value));
             }}
           >
             <option value="">Append a Note</option>
-            {score.map((note, index) => (
-              // The options refer to positions in a sequence, not individual note objects.
-              // eslint-disable-next-line react/no-array-index-key
-              <option key={index} value={index}>
-                {index + 1}. {note.pitch === null ? 'Rest' : noteName(note.pitch)} ·{' '}
-                {SCORE_DURATIONS[note.duration]}
-              </option>
-            ))}
+            {noteOptions}
           </select>
         </label>
+        {activeIndex !== null && visibleScore.length > 1 && (
+          <label htmlFor={`${editorId}-range-end`}>
+            Selection End
+            <select
+              id={`${editorId}-range-end`}
+              value={lastIndex ?? activeIndex}
+              disabled={live || saving}
+              onChange={(event) => setLastSelected(Number(event.target.value))}
+            >
+              {noteOptions}
+            </select>
+          </label>
+        )}
         <div className="el-actions">
           <label htmlFor={`${editorId}-pitch`}>
             Pitch
@@ -371,31 +520,33 @@ export default function PhraseScore({
           <Button
             size="sm"
             type="button"
-            disabled={live || saving || (activeIndex === null && score.length >= MAX_SCORE_NOTES)}
+            disabled={
+              live ||
+              saving ||
+              (range !== undefined && range.end - range.start > 1) ||
+              (activeIndex === null && visibleScore.length >= MAX_SCORE_NOTES)
+            }
             onClick={async () => {
-              const next = [...score];
+              const next = [...visibleScore];
               const index = activeIndex ?? next.length;
               const tie = next[index]?.pitch === pitch ? next[index].tie : undefined;
               next[index] = tie ? { pitch, duration, tie } : { pitch, duration };
-              await persist(next);
+              await edit(next);
             }}
           >
-            {activeIndex === null ? 'Add and Save' : 'Update and Save'}
+            {noteAction} {preview ? 'Note' : 'and Save'}
           </Button>
-          {activeIndex !== null && (
+          {range && (
             <Button
               size="sm"
               type="button"
               disabled={live || saving}
-              onClick={() => {
-                const next = score.filter((_, index) => index !== activeIndex);
-                const previous = next[activeIndex - 1];
-                if (previous?.tie)
-                  next[activeIndex - 1] = { pitch: previous.pitch, duration: previous.duration };
-                return persist(next);
+              onClick={async () => {
+                if (await edit(replaceScoreRange(visibleScore, range.start, range.end)))
+                  selectNote(null);
               }}
             >
-              Delete Selected Note
+              Delete Selection
             </Button>
           )}
           {status === 'saved' && <span role="status">Score saved.</span>}

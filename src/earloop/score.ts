@@ -14,7 +14,11 @@ export const SCORE_DURATIONS = {
 export type ScoreDuration = keyof typeof SCORE_DURATIONS;
 export type ScoreMeter = 2 | 3 | 4;
 export type ScoreSubdivision = 4 | 8 | 16;
-export type ScoreNote = { pitch: number | null; duration: ScoreDuration; tie?: true };
+export type ScoreNote = {
+  pitch: number | null;
+  duration: ScoreDuration;
+  tie?: true;
+};
 export const MIN_SCORE_PITCH = 48;
 export const MAX_SCORE_PITCH = 84;
 export const MAX_SCORE_NOTES = 128;
@@ -38,6 +42,20 @@ export function cleanScoreTies(score: ScoreNote[]): ScoreNote[] {
       ? { pitch, duration, tie }
       : { pitch, duration }
   );
+}
+
+/** Replace a range of notes without joining ties across the edit boundaries. */
+export function replaceScoreRange(
+  score: ScoreNote[],
+  start: number,
+  end: number,
+  replacement: ScoreNote[] = []
+): ScoreNote[] {
+  return [
+    ...cleanScoreTies(score.slice(0, start)),
+    ...cleanScoreTies(replacement),
+    ...score.slice(end),
+  ];
 }
 
 export function validateScore(value: unknown): ScoreNote[] {

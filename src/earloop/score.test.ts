@@ -1,9 +1,35 @@
 import type { Note } from './model';
-import { scoreMeasures, transcribeTake, validateScore } from './score';
+import {
+  cleanScoreTies,
+  replaceScoreRange,
+  scoreMeasures,
+  transcribeTake,
+  validateScore,
+} from './score';
+import type { ScoreNote } from './score';
 
 function played(pitch: number, start: number, duration: number): Note {
   return { id: String(start), pitch, start, duration, channel: 0, velocity: 90, source: 'test' };
 }
+
+test('cuts and pastes notes and rests without tying newly adjacent notes together', () => {
+  const first: ScoreNote = { pitch: 60, duration: 'q', tie: true };
+  const eighth: ScoreNote = { pitch: 60, duration: '8' };
+  const rest: ScoreNote = { pitch: null, duration: '16' };
+  const original = [first, eighth, rest, first, eighth];
+  const copied = cleanScoreTies(original.slice(1, 4));
+  const cut = replaceScoreRange(original, 1, 4);
+  expect(copied).toEqual([eighth, rest, { pitch: 60, duration: 'q' }]);
+  expect(cut).toEqual([{ pitch: 60, duration: 'q' }, eighth]);
+  expect(replaceScoreRange(cut, 1, 1, copied)).toEqual([
+    { pitch: 60, duration: 'q' },
+    ...copied,
+    eighth,
+  ]);
+  expect(replaceScoreRange([], 0, 0, original.slice(0, 2))).toEqual([first, eighth]);
+  expect(original[0]).toBe(first);
+  expect(first.tie).toBe(true);
+});
 
 test('quantizes a melody from its first onset and writes a real rest between notes', () => {
   const take = [played(60, 0.73, 0.47), played(62, 1.49, 0.25)];

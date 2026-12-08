@@ -9,6 +9,7 @@
  * `./src/main.js` using webpack. This gives us some performance wins.
  */
 import path from 'path';
+import { bindEarLoop } from './earloop';
 import { app, BrowserWindow, shell, Tray, Menu, nativeImage } from 'electron';
 import { resolveHtmlPath, getAssetPath } from './util';
 
@@ -117,6 +118,7 @@ const createWindow = async () => {
   });
 
   bindWindowEvents(mainWindow);
+  bindEarLoop(mainWindow);
 };
 
 const openWindow = () => {
@@ -158,7 +160,7 @@ const createTray = () => {
 
   tray.on('double-click', () => openWindow());
   tray.setContextMenu(contextMenu);
-  tray.setToolTip('MIDI Jar');
+  tray.setToolTip('MIDI Jar EarLoop');
 };
 
 /**

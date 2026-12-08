@@ -17,6 +17,7 @@ import { ServerState } from 'main/types';
 
 import { Icon, NavButton } from 'renderer/components';
 
+import ThumbnailTranscription from 'renderer/assets/thumbnails/transcription-practice.jpg';
 import ThumbnaildChordDisplay from 'renderer/assets/thumbnails/chord-display.jpg';
 import ThumbnaildChordQuiz from 'renderer/assets/thumbnails/chord-quiz.jpg';
 import ThumbnaildChordDictionary from 'renderer/assets/thumbnails/chord-dictionary.jpg';
@@ -40,6 +41,32 @@ const Home: React.FC = () => {
   return (
     <Container size="xl" className={cx('base')}>
       <Grid size="md" gap="md">
+        <Card outlined elevation={1}>
+          <CardThumbnail alt="Transcription Practice preview" src={ThumbnailTranscription}>
+            <CardThumbnailOverlay
+              as={NavLink}
+              to="/earloop"
+              aria-label="Open Transcription Practice"
+              interactive
+            />
+          </CardThumbnail>
+          <CardHeader
+            left={<Icon name="transcription" />}
+            right={
+              <NavButton
+                aria-label="Transcription Practice Settings"
+                icon
+                variant="ghost"
+                intent="neutral"
+                to="/settings/transcription"
+              >
+                <Icon name="settings" />
+              </NavButton>
+            }
+          >
+            Transcription Practice
+          </CardHeader>
+        </Card>
         {settings.chordDisplay.map((module) => (
           <Card key={`chord-display/${module.id}`} outlined elevation={1}>
             <CardThumbnail alt="Chord Display preview" src={ThumbnaildChordDisplay}>

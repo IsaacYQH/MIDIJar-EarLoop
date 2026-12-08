@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"es2018","module":"esnext","jsx":"react-jsx","moduleResolution":"node","declaration":true,"outDir":"lib","rootDir":"src","esModuleInterop":true,"skipLibCheck":true,"strictNullChecks":true,"noImplicitAny":true},"files":["src/index.ts","src/declarations.d.ts"]}

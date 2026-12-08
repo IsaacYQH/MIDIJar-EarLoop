@@ -7,6 +7,7 @@ import MidiMessageManagerProvider from 'renderer/contexts/MidiMessageManager';
 import SettingsLayout from './Layout';
 
 import GeneralSettings from './GeneralSettings';
+import TranscriptionSettings from './TranscriptionSettings/TranscriptionSettings';
 import Debugger from './Debugger';
 import Routing from './Routing';
 import ChordDisplaySettings from './ChordDisplaySettings';
@@ -26,6 +27,11 @@ export const settingsRoutes = () => (
   >
     <Route index element={<Navigate to="general" replace />} />
     <Route path="general" element={<GeneralSettings />} />
+    <Route
+      path="transcription"
+      handle={{ title: 'Transcription Practice', icon: <Icon name="transcription" /> }}
+      element={<TranscriptionSettings />}
+    />
     <Route path="routing" element={<Routing />} />
     <Route
       path="notation"

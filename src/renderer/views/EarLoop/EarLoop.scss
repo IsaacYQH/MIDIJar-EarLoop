@@ -1,0 +1,325 @@
+@import 'ljas-ui-theme';
+
+:global {
+  .earloop {
+    height: 100%;
+    overflow: auto;
+    padding: $space-xl;
+  }
+
+  .el-shell {
+    display: grid;
+    grid-template-columns: minmax(280px, 1fr) minmax(340px, 1.1fr);
+    align-items: start;
+    gap: $space-xl;
+    max-width: 1360px;
+    margin: 0 auto;
+  }
+
+  .el-tools {
+    min-width: 0;
+  }
+
+  .el-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: $space-md;
+  }
+
+  .el-heading-actions {
+    display: flex;
+    align-items: center;
+    gap: $space-sm;
+  }
+
+  .el-heading h1 {
+    font-size: 24px;
+    line-height: 32px;
+    margin: 0;
+  }
+
+  .el-progress {
+    display: flex;
+    list-style: none;
+    margin: $space-md 0 $space-xl;
+    padding: 0;
+    border-bottom: $border-sm solid $color-neutral-dark;
+    color: $color-neutral-light;
+  }
+
+  .el-progress li {
+    border-bottom: $border-md solid transparent;
+    padding: $space-md $space-lg;
+    font-size: 13px;
+    margin-bottom: -1px;
+  }
+
+  .el-progress li[aria-current='step'] {
+    border-bottom-color: $color-primary-normal;
+    color: $color-white;
+  }
+
+  .earloop .el-panel {
+    padding: $space-xl;
+    margin-bottom: $space-lg;
+  }
+
+  .el-focus h2,
+  .el-score-header h2 {
+    font-size: 20px;
+    line-height: 28px;
+    margin: 0;
+  }
+
+  .el-panel h3 {
+    font-size: 16px;
+    margin: 0 0 $space-md;
+  }
+
+  .el-panel p {
+    margin: $space-md 0;
+  }
+
+  .earloop .el-score-pane {
+    position: sticky;
+    top: 0;
+    max-height: calc(100vh - 104px);
+    overflow: auto;
+    min-width: 0;
+  }
+
+  .earloop .el-score-header {
+    border-bottom: $border-sm solid $color-neutral-dark;
+    margin-bottom: $space-lg;
+  }
+
+  .el-score-title,
+  .el-label,
+  .el-hint {
+    color: $color-neutral-lighter;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .el-score-title {
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .el-score-preview {
+    overflow-x: auto;
+    min-height: 172px;
+    border: $border-sm solid $color-neutral-lighter;
+    border-radius: $radius-sm;
+    background: $color-white;
+    color: $color-black;
+  }
+
+  .el-score-preview > svg {
+    display: block;
+    margin: 0 auto;
+  }
+
+  .el-feedback {
+    display: flex;
+    align-items: flex-start;
+    gap: $space-lg;
+    background: $color-neutral-darker;
+    border-left: $border-md solid $color-warning-normal;
+    padding: $space-lg;
+    margin-bottom: $space-lg;
+  }
+
+  .el-feedback-copy {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+  }
+
+  .el-feedback p {
+    margin: $space-sm 0;
+  }
+
+  .el-feedback code {
+    display: block;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+
+  .el-players {
+    display: grid;
+    gap: $space-md;
+    margin: $space-lg 0;
+  }
+
+  .earloop .el-player {
+    padding: $space-lg;
+  }
+
+  .el-player-controls {
+    display: flex;
+    align-items: center;
+    gap: $space-md;
+    margin-top: $space-md;
+    font-size: 13px;
+  }
+
+  .el-player-controls progress {
+    flex: 1;
+    min-width: 40px;
+    height: 6px;
+    accent-color: $color-primary-normal;
+  }
+
+  .el-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: $space-md;
+    margin: $space-md 0 $space-lg;
+  }
+
+  .el-secondary {
+    margin-bottom: 0;
+  }
+
+  .el-tempo {
+    display: flex;
+    flex: 1 1 100%;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: $space-md;
+  }
+
+  .el-tempo .el-field {
+    width: 108px;
+  }
+
+  .el-tempo > .el-hint {
+    padding-bottom: $space-sm;
+  }
+
+  .el-range {
+    display: flex;
+    gap: $space-lg;
+    margin-bottom: $space-lg;
+  }
+
+  .el-range .el-field {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .el-panel label:not(.el-field) {
+    display: block;
+    font-size: 13px;
+    margin-top: $space-md;
+  }
+
+  .el-panel select,
+  .el-panel textarea {
+    margin-top: $space-sm;
+  }
+
+  .el-panel select,
+  .el-panel textarea {
+    display: block;
+    width: 100%;
+    min-height: $size-md;
+    font: inherit;
+    color: var(--InputContainer_color, $InputContainer_color);
+    background: var(--InputContainer_background, $InputContainer_background);
+    border: var(--InputContainer_borderWidth, $InputContainer_borderWidth) solid
+      var(--InputContainer_borderColor, $InputContainer_borderColor);
+    border-radius: var(--InputContainer_borderRadius, $InputContainer_borderRadius);
+    padding: $space-sm $space-md;
+  }
+
+  .el-panel select:focus-visible,
+  .el-panel textarea:focus-visible {
+    outline: $border-md solid $color-primary-normal;
+    outline-offset: 1px;
+  }
+
+  .el-panel select:disabled,
+  .el-panel textarea:disabled {
+    color: $InputContainer--disabled_color;
+    background: $InputContainer--disabled_background;
+  }
+
+  .el-panel textarea {
+    min-height: 75px;
+    resize: vertical;
+  }
+
+  .el-panel .el-check {
+    display: flex;
+    gap: $space-md;
+    align-items: center;
+    margin: $space-md 0;
+  }
+
+  .el-check input {
+    accent-color: $color-primary-normal;
+  }
+
+  .el-extra,
+  .el-panel details,
+  .el-feedback details {
+    margin: $space-md 0;
+  }
+
+  .el-extra summary,
+  .el-feedback summary {
+    cursor: pointer;
+    font-size: 13px;
+    padding: $space-md 0;
+  }
+
+  .el-extra > summary {
+    border-top: $border-sm solid $color-neutral-dark;
+    font-weight: 700;
+  }
+
+  .el-extra summary:focus-visible,
+  .el-feedback summary:focus-visible {
+    outline: $border-md solid $color-primary-normal;
+  }
+
+  .el-original {
+    height: 330px;
+    overflow: hidden;
+    margin-bottom: $space-lg;
+  }
+
+  .el-notes {
+    max-height: 260px;
+    overflow: auto;
+  }
+
+  .el-notes table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 13px;
+  }
+
+  .el-notes th,
+  .el-notes td {
+    padding: $space-sm;
+    border-bottom: $border-sm solid $color-neutral-dark;
+  }
+
+  @media (max-width: 700px) {
+    .el-shell {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .earloop .el-score-pane {
+      position: static;
+      max-height: none;
+    }
+  }
+}

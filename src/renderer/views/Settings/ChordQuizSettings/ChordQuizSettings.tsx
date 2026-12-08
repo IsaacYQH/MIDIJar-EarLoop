@@ -63,7 +63,9 @@ const ChordQuizSettings: React.FC = () => {
           >
             <Slider
               value={settings.chordQuiz.gameLength}
-              onChange={(value: number) => updateSetting('chordQuiz.gameLength', value)}
+              onChange={(value) =>
+                typeof value === 'number' && updateSetting('chordQuiz.gameLength', value)
+              }
               min={4}
               max={32}
               step={4}

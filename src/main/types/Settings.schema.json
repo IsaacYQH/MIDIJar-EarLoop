@@ -360,6 +360,33 @@
                 }
             },
             "type": "object"
+        },
+        "transcription": {
+            "properties": {
+                "defaultMeter": {
+                    "enum": [
+                        2,
+                        3,
+                        4
+                    ],
+                    "type": "number"
+                },
+                "defaultTempo": {
+                    "type": "number"
+                },
+                "mergeShortRests": {
+                    "type": "boolean"
+                },
+                "quantization": {
+                    "enum": [
+                        16,
+                        4,
+                        8
+                    ],
+                    "type": "number"
+                }
+            },
+            "type": "object"
         }
     },
     "type": "object"

@@ -5,7 +5,14 @@ import { Settings } from './types/Settings';
 import { defaults, store } from './store';
 
 export function getSettings(): Settings {
-  return store.get('settings');
+  const saved = store.get('settings');
+  return {
+    ...defaults.settings,
+    ...saved,
+    general: { ...defaults.settings.general, ...saved.general },
+    transcription: { ...defaults.settings.transcription, ...saved.transcription },
+    server: { ...defaults.settings.server, ...saved.server },
+  };
 }
 
 export function updateSettings(settings: Settings) {

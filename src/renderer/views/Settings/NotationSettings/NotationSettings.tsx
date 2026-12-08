@@ -43,7 +43,9 @@ const NotationSettings: React.FC = () => {
       >
         <Slider
           value={settings.notation.staffTranspose}
-          onChange={(value: number) => updateSetting('notation.staffTranspose', value)}
+          onChange={(value) =>
+            typeof value === 'number' && updateSetting('notation.staffTranspose', value)
+          }
           min={-24}
           max={24}
           step={1}

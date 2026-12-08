@@ -46,6 +46,14 @@ const SettingsLayout: React.FC = () => (
           </NavTab>
           <NavTab
             className={cx('tab')}
+            to="/settings/transcription"
+            title="Transcription Practice"
+            left={<Icon name="transcription" />}
+          >
+            <span className={cx('label')}>Transcription Practice</span>
+          </NavTab>
+          <NavTab
+            className={cx('tab')}
             to="/settings/chord-dictionary"
             title="Chord Dictionary"
             left={<Icon name="dictionary" />}

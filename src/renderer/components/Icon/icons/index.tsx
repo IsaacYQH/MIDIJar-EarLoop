@@ -43,13 +43,14 @@ export const ICON_NAMES = [
   'star',
   'star-filled',
   'trash',
+  'transcription',
   'visible',
   'window',
 ] as const;
 
 const ICONS = ICON_NAMES.reduce(
   (obj, name: string) => {
-  obj[name] = require(`./${name}.react.svg`).default; // eslint-disable-line
+    obj[name] = require(`./${name}.react.svg`).default; // eslint-disable-line
     return obj;
   },
   {} as { [key: string]: React.FC<React.SVGProps<SVGSVGElement>> }

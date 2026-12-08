@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
+import type { EarLoopAPI } from '../earloop/api';
 
 import { MidiMessage, ServerState, Settings, UpdateInfo } from './types';
 
@@ -82,3 +83,34 @@ export const MidiApi = {
 contextBridge.exposeInMainWorld('app', AppApi);
 contextBridge.exposeInMainWorld('os', OsApi);
 contextBridge.exposeInMainWorld('midi', MidiApi);
+
+const EarLoopApi: EarLoopAPI = {
+  load: (...args) => ipcRenderer.invoke('earloop:load', ...args),
+  connect: (...args) => ipcRenderer.invoke('earloop:connect', ...args),
+  sync: (...args) => ipcRenderer.invoke('earloop:sync', ...args),
+  position: (...args) => ipcRenderer.invoke('earloop:position', ...args),
+  playlists: (...args) => ipcRenderer.invoke('earloop:playlists', ...args),
+  tracks: (...args) => ipcRenderer.invoke('earloop:tracks', ...args),
+  choose: (...args) => ipcRenderer.invoke('earloop:choose', ...args),
+  phrase: (...args) => ipcRenderer.invoke('earloop:phrase', ...args),
+  stop: (...args) => ipcRenderer.invoke('earloop:stop', ...args),
+  device: (...args) => ipcRenderer.invoke('earloop:device', ...args),
+  record: (...args) => ipcRenderer.invoke('earloop:record', ...args),
+  restartTake: (...args) => ipcRenderer.invoke('earloop:restartTake', ...args),
+  finishTake: (...args) => ipcRenderer.invoke('earloop:finishTake', ...args),
+  patch: (...args) => ipcRenderer.invoke('earloop:patch', ...args),
+  saveScore: (...args) => ipcRenderer.invoke('earloop:saveScore', ...args),
+  rememberTrackTempo: (...args) => ipcRenderer.invoke('earloop:rememberTrackTempo', ...args),
+  editNote: (...args) => ipcRenderer.invoke('earloop:editNote', ...args),
+  restoreTake: (...args) => ipcRenderer.invoke('earloop:restoreTake', ...args),
+  complete: (...args) => ipcRenderer.invoke('earloop:complete', ...args),
+  fresh: (...args) => ipcRenderer.invoke('earloop:fresh', ...args),
+  resume: (...args) => ipcRenderer.invoke('earloop:resume', ...args),
+  export: (...args) => ipcRenderer.invoke('earloop:export', ...args),
+  exportScore: (...args) => ipcRenderer.invoke('earloop:exportScore', ...args),
+  deleteHistory: (...args) => ipcRenderer.invoke('earloop:deleteHistory', ...args),
+  onChanged: registerListener('earloop:changed'),
+  onMIDI: registerListener('earloop:midi'),
+  onReset: registerListener('earloop:reset'),
+};
+contextBridge.exposeInMainWorld('earloop', EarLoopApi);

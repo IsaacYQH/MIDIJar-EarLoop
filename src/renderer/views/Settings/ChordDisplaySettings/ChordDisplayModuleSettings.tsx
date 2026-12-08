@@ -241,7 +241,10 @@ const ChordDisplayModuleSettings: React.FC<Props> = ({ parentPath }) => {
             <FormField label="Fade out duration" hint="Played keys will fade out when released">
               <Slider
                 value={moduleSettings.keyboard.fadeOutDuration}
-                onChange={(value: number) => updateModuleSetting('keyboard.fadeOutDuration', value)}
+                onChange={(value) =>
+                  typeof value === 'number' &&
+                  updateModuleSetting('keyboard.fadeOutDuration', value)
+                }
                 min={0}
                 max={1}
                 step={0.1}
@@ -262,7 +265,9 @@ const ChordDisplayModuleSettings: React.FC<Props> = ({ parentPath }) => {
             <FormField label="Text Opacity" hint="Factor of the black keys width">
               <Slider
                 value={moduleSettings.keyboard.textOpacity}
-                onChange={(value: number) => updateModuleSetting('keyboard.textOpacity', value)}
+                onChange={(value) =>
+                  typeof value === 'number' && updateModuleSetting('keyboard.textOpacity', value)
+                }
                 min={0}
                 max={1}
                 step={0.1}
@@ -273,7 +278,9 @@ const ChordDisplayModuleSettings: React.FC<Props> = ({ parentPath }) => {
             <FormField label="Key Height" hint="Factor of the black keys width">
               <Slider
                 value={moduleSettings.keyboard.sizes.height}
-                onChange={(value: number) => updateModuleSetting('keyboard.sizes.height', value)}
+                onChange={(value) =>
+                  typeof value === 'number' && updateModuleSetting('keyboard.sizes.height', value)
+                }
                 min={1}
                 max={16}
                 step={0.1}
@@ -285,7 +292,9 @@ const ChordDisplayModuleSettings: React.FC<Props> = ({ parentPath }) => {
               <FormField label="Black Key Ratio" hint="Percentage of white keys height">
                 <Slider
                   value={moduleSettings.keyboard.sizes.ratio}
-                  onChange={(value: number) => updateModuleSetting('keyboard.sizes.ratio', value)}
+                  onChange={(value) =>
+                    typeof value === 'number' && updateModuleSetting('keyboard.sizes.ratio', value)
+                  }
                   min={0.1}
                   max={0.9}
                   step={0.025}
@@ -297,7 +306,9 @@ const ChordDisplayModuleSettings: React.FC<Props> = ({ parentPath }) => {
               <FormField label="Key Border Radius">
                 <Slider
                   value={moduleSettings.keyboard.sizes.radius}
-                  onChange={(value: number) => updateModuleSetting('keyboard.sizes.radius', value)}
+                  onChange={(value) =>
+                    typeof value === 'number' && updateModuleSetting('keyboard.sizes.radius', value)
+                  }
                   min={0}
                   max={1}
                   step={0.05}

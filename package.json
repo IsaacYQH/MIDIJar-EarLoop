@@ -1,6 +1,6 @@
 {
-  "name": "midi-jar",
-  "version": "1.7.0",
+  "name": "midi-jar-earloop",
+  "version": "1.7.0-earloop.15",
   "description": "A MIDI tool box for displaying chords and notes, routing devices, and more",
   "main": "./src/main/main.ts",
   "scripts": {
@@ -10,7 +10,7 @@
     "licenses": "ts-node ./.erb/scripts/licenses.js",
     "lint": "cross-env NODE_ENV=development eslint . --ext .js,.jsx,.ts,.tsx",
     "package": "ts-node ./.erb/scripts/clean.js dist && npm run build && electron-builder build --publish never",
-    "postinstall": "ts-node .erb/scripts/check-native-dep.js && electron-builder install-app-deps && cross-env NODE_ENV=development TS_NODE_TRANSPILE_ONLY=true webpack --config ./.erb/configs/webpack.config.renderer.dev.dll.ts && npm run licenses",
+    "postinstall": "npm run vendor:build && ts-node .erb/scripts/check-native-dep.js && electron-builder install-app-deps && cross-env NODE_ENV=development TS_NODE_TRANSPILE_ONLY=true webpack --config ./.erb/configs/webpack.config.renderer.dev.dll.ts && npm run licenses",
     "rebuild": "electron-rebuild --parallel --types prod,dev,optional --module-dir release/app",
     "start": "ts-node ./.erb/scripts/check-port-in-use.js && npm run start:renderer",
     "start:main": "cross-env NODE_ENV=development DEBUG=app:* DEBUG_COLORS=true electronmon -r ts-node/register/transpile-only .",
@@ -21,11 +21,13 @@
     "schema": "concurrently \"npm run schema:settings\" \"npm run schema:sessions\" \"npm run schema:windowstate\"",
     "schema:settings": "typescript-json-schema --strictNullChecks --refs false \"src/main/types/Settings.ts\" Settings -o \"src/main/types/Settings.schema.json\"",
     "schema:sessions": "typescript-json-schema --strictNullChecks --refs false \"src/main/types/Midi.ts\" Midi -o \"src/main/types/Midi.schema.json\"",
-    "schema:windowstate": "typescript-json-schema --strictNullChecks --refs false \"src/main/types/WindowState.ts\" WindowState -o \"src/main/types/WindowState.schema.json\""
+    "schema:windowstate": "typescript-json-schema --strictNullChecks --refs false \"src/main/types/WindowState.ts\" WindowState -o \"src/main/types/WindowState.schema.json\"",
+    "vendor:build": "node scripts/build-vendor.cjs",
+    "package:mac": "npm run build && electron-builder --mac --arm64 --dir --publish never && bash scripts/sign-local.sh"
   },
   "build": {
-    "productName": "MIDI Jar",
-    "appId": "fr.ljas.midi-jar",
+    "productName": "MIDI Jar EarLoop",
+    "appId": "local.isaac.midijar.earloop",
     "asar": true,
     "asarUnpack": "**\\*.{node,dll}",
     "files": [
@@ -47,7 +49,10 @@
       "hardenedRuntime": true,
       "entitlements": "assets/entitlements.mac.plist",
       "entitlementsInherit": "assets/entitlements.mac.plist",
-      "gatekeeperAssess": false
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSAppleEventsUsageDescription": "EarLoop reads track information and controls playback for the phrases you select."
+      }
     },
     "dmg": {
       "contents": [
@@ -89,11 +94,7 @@
     "extraResources": [
       "./assets/**"
     ],
-    "publish": {
-      "provider": "github",
-      "owner": "la-jarre-a-son",
-      "repo": "midi-jar"
-    }
+    "publish": null
   },
   "repository": {
     "type": "git",
@@ -121,7 +122,7 @@
   ],
   "homepage": "https://github.com/la-jarre-a-son/midi-jar#readme",
   "dependencies": {
-    "@la-jarre-a-son/ui": "^1.2.3",
+    "@la-jarre-a-son/ui": "file:vendor/ui",
     "@tonaljs/chord": "^5.0.0",
     "body-parser": "^1.20.2",
     "debug": "^4.3.4",
@@ -169,7 +170,7 @@
     "chalk": "^4.1.2",
     "classnames": "^2.3.2",
     "concurrently": "^8.2.1",
-    "conf": "npm:@la-jarre-a-son/conf@10.3.0",
+    "conf": "file:vendor/conf",
     "core-js": "^3.32.2",
     "cross-env": "^7.0.3",
     "css-loader": "^6.8.1",
@@ -199,7 +200,7 @@
     "jest": "^29.7.0",
     "jest-environment-jsdom": "^29.7.0",
     "mini-css-extract-plugin": "^2.7.6",
-    "nlf": "npm:@la-jarre-a-son/nlf@3.0.0",
+    "nlf": "file:vendor/nlf",
     "prettier": "^3.0.3",
     "raw-loader": "^4.0.2",
     "react-refresh": "^0.14.0",
@@ -220,7 +221,8 @@
     "webpack-bundle-analyzer": "^4.9.1",
     "webpack-cli": "^5.1.4",
     "webpack-dev-server": "^4.15.1",
-    "webpack-merge": "^5.9.0"
+    "webpack-merge": "^5.9.0",
+    "@types/react-slider": "1.3.6"
   },
   "devEngines": {
     "node": ">=18.x",
@@ -231,7 +233,7 @@
       "node-abi": "3.40.0"
     },
     "electron-store": {
-      "conf": "npm:@la-jarre-a-son/conf@10.3.0"
+      "conf": "$conf"
     }
   },
   "browserslist": [],

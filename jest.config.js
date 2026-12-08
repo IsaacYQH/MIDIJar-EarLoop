@@ -38,6 +38,7 @@ module.exports = {
   moduleFileExtensions: ['js', 'jsx', 'ts', 'tsx', 'json', 'md'],
   moduleDirectories: ['node_modules', 'release/app/node_modules', 'src'],
   testMatch: ['**/*.test.[jt]s?(x)'],
+  modulePathIgnorePatterns: ['<rootDir>/vendor/', '<rootDir>/release/app/package.json'],
   testPathIgnorePatterns: ['release/app/dist'],
   setupFiles: ['./.erb/scripts/check-build-exists.ts'],
   setupFilesAfterEnv: ['./src/__tests__/setup.ts'],

@@ -93,7 +93,15 @@ export type GeneralSettings = {
   startMinimized: boolean;
 };
 
+export type TranscriptionSettings = {
+  defaultTempo: number;
+  defaultMeter: 2 | 3 | 4;
+  quantization: 4 | 8 | 16;
+  mergeShortRests: boolean;
+};
+
 export type Settings = {
+  transcription: TranscriptionSettings;
   general: GeneralSettings;
   chordDisplay: ChordDisplaySettings[];
   chordQuiz: ChordQuizSettings;

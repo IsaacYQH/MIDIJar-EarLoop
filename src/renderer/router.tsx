@@ -11,6 +11,7 @@ import MidiMessageManagerProvider from './contexts/MidiMessageManager';
 
 import Layout from './views/Layout';
 import Home from './views/Home';
+import EarLoop from './views/EarLoop/EarLoop';
 import ChordDisplay from './views/ChordDisplay';
 import ChordQuiz from './views/ChordQuiz';
 import CircleOfFifths from './views/CircleOfFifths';
@@ -36,6 +37,11 @@ const router = createHashRouter(
       element={<Layout />}
     >
       <Route index element={<Home />} />
+      <Route
+        path="earloop"
+        handle={{ title: 'Transcription Practice', icon: <Icon name="transcription" /> }}
+        element={<EarLoop />}
+      />
       <Route
         path="chords/:moduleId"
         handle={{
@@ -69,7 +75,11 @@ const router = createHashRouter(
       </Route>
       <Route
         path="quiz"
-        handle={{ title: 'Chord Quiz', icon: <Icon name="quiz" />, hasSettings: true }}
+        handle={{
+          title: 'Chord Quiz',
+          icon: <Icon name="quiz" />,
+          hasSettings: true,
+        }}
         element={
           <MidiMessageManagerProvider namespace="chord-quiz" source="internal">
             <ChordQuiz />

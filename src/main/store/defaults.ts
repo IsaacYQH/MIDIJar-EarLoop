@@ -5,6 +5,7 @@ import {
   CircleOfFifthsSettings,
   KeyboardSettings,
   NotationSettings,
+  TranscriptionSettings,
 } from 'main/types';
 import { StoreType } from '../types/Store';
 
@@ -93,6 +94,13 @@ export const defaultNotationSettings: NotationSettings = {
   staffTranspose: 0,
 };
 
+export const defaultTranscriptionSettings: TranscriptionSettings = {
+  defaultTempo: 100,
+  defaultMeter: 4,
+  quantization: 16,
+  mergeShortRests: false,
+};
+
 export const defaults: StoreType = {
   midi: {
     routes: [],
@@ -118,9 +126,10 @@ export const defaults: StoreType = {
     circleOfFifths: defaultCircleOfFifthsSettings,
     chordDictionary: defaultChordDictionarySettings,
     notation: defaultNotationSettings,
+    transcription: defaultTranscriptionSettings,
     server: {
-      enabled: true,
-      port: 25011,
+      enabled: false,
+      port: 25012,
     },
   },
 };

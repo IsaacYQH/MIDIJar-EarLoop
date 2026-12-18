@@ -23,9 +23,13 @@ export class AttemptAudio {
 
   private pending: (() => void) | null = null;
 
+  get running(): boolean {
+    return this.context?.state === 'running';
+  }
+
   async ready(): Promise<void> {
-    if (!this.context) this.context = new AudioContext();
-    await this.context.resume();
+    if (!this.context || this.context.state === 'closed') this.context = new AudioContext();
+    if (!this.running) await this.context.resume();
   }
 
   message(event: RawEvent, at?: number): void {

@@ -113,6 +113,18 @@ export default function EarLoop(): JSX.Element {
     let alive = true;
     const liveAudio = live.current;
     const playbackAudio = playback.current;
+    // Start before subscribing so the first MIDI event already has an audio graph.
+    // A suspended context may need a user gesture after launch or sleep.
+    const wakeSynth = () => {
+      if (!monitoring.current || liveAudio.running) return;
+      liveAudio.ready().catch((e) => {
+        if (alive && monitoring.current) setError(`Built-in synth: ${String(e)}`);
+      });
+    };
+    wakeSynth();
+    window.addEventListener('pointerdown', wakeSynth);
+    window.addEventListener('keydown', wakeSynth);
+    window.addEventListener('focus', wakeSynth);
     api()
       .load()
       .then(async (next) => {
@@ -132,7 +144,10 @@ export default function EarLoop(): JSX.Element {
     const midi = api().onMIDI((event) => {
       if (counting.current && (event.message[0] & 240) === 0x90 && event.message[2] > 0)
         setCount((n) => n + 1);
-      if (monitoring.current) liveAudio.message(event);
+      if (monitoring.current) {
+        if ((event.message[0] & 240) === 0x90 && event.message[2] > 0) wakeSynth();
+        liveAudio.message(event);
+      }
       if (event.liveScore?.sessionId === current.current?.active.id && current.current?.recording)
         setLiveScore(event.liveScore);
     });
@@ -144,6 +159,9 @@ export default function EarLoop(): JSX.Element {
     });
     return () => {
       alive = false;
+      window.removeEventListener('pointerdown', wakeSynth);
+      window.removeEventListener('keydown', wakeSynth);
+      window.removeEventListener('focus', wakeSynth);
       off();
       midi();
       reset();

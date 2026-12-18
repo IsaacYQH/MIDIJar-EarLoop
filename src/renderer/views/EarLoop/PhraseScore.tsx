@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Card, CardContent, CardHeader, FormField, Input } from '@la-jarre-a-son/ui';
 import type { TranscriptionSettings } from 'main/types/Settings';
@@ -18,6 +18,9 @@ import { estimateTapBpm, recordTempoTap } from '../../../earloop/tapTempo';
 import ScorePreview from './ScorePreview';
 
 const emptyScore: ScoreNote[] = [];
+const HISTORY_LIMIT = 50;
+type ScoreHistory = { undo: ScoreNote[][]; redo: ScoreNote[][] };
+const emptyHistory: ScoreHistory = { undo: [], redo: [] };
 
 type Props = {
   score: ScoreNote[] | undefined;
@@ -63,6 +66,8 @@ export default function PhraseScore({
   const [lastSelected, setLastSelected] = useState<number | null>(null);
   const [boxSelection, setBoxSelection] = useState<number[]>();
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [savedHistory, setSavedHistory] = useState(emptyHistory);
   const [status, setStatus] = useState<'saved' | 'failed' | null>(null);
   const [bpm, setBpm] = useState(String(rememberedTempo ?? savedBpm ?? defaults.defaultTempo));
   const [tempoTaps, setTempoTaps] = useState<number[]>([]);
@@ -70,7 +75,11 @@ export default function PhraseScore({
   const [subdivision, setSubdivision] = useState<ScoreSubdivision>(defaults.quantization);
   const [mergeShortRests, setMergeShortRests] = useState(defaults.mergeShortRests);
   const [previewTakeId, setPreviewTakeId] = useState<string>();
-  const [draft, setDraft] = useState<{ takeId: string; score: ScoreNote[] }>();
+  const [draft, setDraft] = useState<{
+    takeId: string;
+    score: ScoreNote[];
+    history: ScoreHistory;
+  }>();
   const [dismissedTakeId, setDismissedTakeId] = useState<string>();
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
@@ -96,6 +105,7 @@ export default function PhraseScore({
   const visibleScore = preview ?? (live ? emptyScore : score);
   const visibleMeter = live || preview ? inputMeter : meter;
   const visibleBpm = preview ? Number(bpm) : savedBpm;
+  const history = preview ? editedPreview?.history ?? emptyHistory : savedHistory;
   const closePreview = () => {
     setPreviewTakeId(undefined);
     setDismissedTakeId(automaticTakeId);
@@ -140,6 +150,8 @@ export default function PhraseScore({
   };
 
   const persist = async (next: ScoreNote[], nextMeter = meter, nextBpm = savedBpm) => {
+    if (savingRef.current) return false;
+    savingRef.current = true;
     setSaving(true);
     setStatus(null);
     try {
@@ -151,18 +163,49 @@ export default function PhraseScore({
       setStatus('failed');
       return false;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
-  const edit = async (next: ScoreNote[]) => {
-    if (live || saving) return false;
+  const applyEdit = async (next: ScoreNote[], nextHistory: ScoreHistory) => {
+    if (live || savingRef.current) return false;
     if (preview && take) {
-      setDraft({ takeId: take.id, score: cleanScoreTies(next) });
+      setDraft({ takeId: take.id, score: cleanScoreTies(next), history: nextHistory });
       setStatus(null);
       return true;
     }
-    return persist(next);
+    if (!(await persist(next))) return false;
+    setSavedHistory(nextHistory);
+    return true;
+  };
+
+  const edit = (next: ScoreNote[]) =>
+    applyEdit(next, { undo: [...history.undo, visibleScore].slice(-HISTORY_LIMIT), redo: [] });
+
+  const moveHistory = async (direction: keyof ScoreHistory) => {
+    const other = direction === 'undo' ? 'redo' : 'undo';
+    const entries = history[direction];
+    const next = entries.at(-1);
+    if (!next) return;
+    const nextHistory = {
+      ...history,
+      [direction]: entries.slice(0, -1),
+      [other]: [...history[other], visibleScore],
+    };
+    if (await applyEdit(next, nextHistory)) selectNote(null);
+  };
+
+  const savePreview = async () => {
+    if (preview && (await persist(preview, inputMeter, Number(bpm)))) setSavedHistory(history);
+  };
+
+  const historyKeys = async (event: React.KeyboardEvent) => {
+    if (live || event.altKey || (!event.metaKey && !event.ctrlKey)) return;
+    const key = event.key.toLowerCase();
+    if (key !== 'z' && !(key === 'y' && !event.shiftKey)) return;
+    event.preventDefault();
+    if (!event.repeat) await moveHistory(event.shiftKey || key === 'y' ? 'redo' : 'undo');
   };
 
   const canPaste =
@@ -250,48 +293,70 @@ export default function PhraseScore({
               <h2>{scoreTitle}</h2>
               <span className="el-score-title">{title}</span>
             </CardHeader>
-            <CardContent>
-              {!live && (visibleScore.length > 0 || clipboard.length > 0) && (
-                <>
-                  <div className="el-actions">
-                    <Button
-                      size="sm"
-                      type="button"
-                      disabled={!selection.size || saving}
-                      onClick={() => copyNotes(true)}
-                    >
-                      Cut
-                    </Button>
-                    <Button
-                      size="sm"
-                      type="button"
-                      disabled={!selection.size || saving}
-                      onClick={() => copyNotes(false)}
-                    >
-                      Copy
-                    </Button>
-                    <Button
-                      size="sm"
-                      type="button"
-                      disabled={!canPaste || saving}
-                      onClick={pasteNotes}
-                    >
-                      {selection.size ? 'Paste Before' : 'Paste at End'}
-                    </Button>
-                    {selection.size > 0 && (
-                      <span className="el-hint" role="status">
-                        {selection.size} selected
-                      </span>
+            <CardContent onKeyDown={historyKeys}>
+              {!live &&
+                (visibleScore.length > 0 ||
+                  clipboard.length > 0 ||
+                  history.undo.length > 0 ||
+                  history.redo.length > 0) && (
+                  <>
+                    <div className="el-actions">
+                      <Button
+                        size="sm"
+                        type="button"
+                        disabled={saving || !history.undo.length}
+                        onClick={() => moveHistory('undo')}
+                        aria-keyshortcuts="Meta+Z Control+Z"
+                      >
+                        Undo
+                      </Button>
+                      <Button
+                        size="sm"
+                        type="button"
+                        disabled={saving || !history.redo.length}
+                        onClick={() => moveHistory('redo')}
+                        aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y"
+                      >
+                        Redo
+                      </Button>
+                      <Button
+                        size="sm"
+                        type="button"
+                        disabled={!selection.size || saving}
+                        onClick={() => copyNotes(true)}
+                      >
+                        Cut
+                      </Button>
+                      <Button
+                        size="sm"
+                        type="button"
+                        disabled={!selection.size || saving}
+                        onClick={() => copyNotes(false)}
+                      >
+                        Copy
+                      </Button>
+                      <Button
+                        size="sm"
+                        type="button"
+                        disabled={!canPaste || saving}
+                        onClick={pasteNotes}
+                      >
+                        {selection.size ? 'Paste Before' : 'Paste at End'}
+                      </Button>
+                      {selection.size > 0 && (
+                        <span className="el-hint" role="status">
+                          {selection.size} selected
+                        </span>
+                      )}
+                    </div>
+                    {visibleScore.length > 0 && (
+                      <p id={`${editorId}-selection-help`} className="el-hint">
+                        Drag to box-select notes. Hold Shift with a click or an arrow key to select
+                        a range.
+                      </p>
                     )}
-                  </div>
-                  {visibleScore.length > 0 && (
-                    <p id={`${editorId}-selection-help`} className="el-hint">
-                      Drag to box-select notes. Hold Shift with a click or an arrow key to select a
-                      range.
-                    </p>
-                  )}
-                </>
-              )}
+                  </>
+                )}
               <ScorePreview
                 score={visibleScore}
                 meter={visibleMeter}
@@ -311,7 +376,7 @@ export default function PhraseScore({
                       type="button"
                       disabled={saving}
                       intent="primary"
-                      onClick={() => persist(preview, inputMeter, Number(bpm))}
+                      onClick={savePreview}
                     >
                       {score.length ? 'Replace Saved Score' : 'Save Score'}
                     </Button>

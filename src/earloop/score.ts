@@ -22,6 +22,7 @@ export type ScoreNote = {
 export const MIN_SCORE_PITCH = 48;
 export const MAX_SCORE_PITCH = 84;
 export const MAX_SCORE_NOTES = 128;
+export const MAX_SONG_SCORE_NOTES = 8192;
 export const SCORE_TICKS: Record<ScoreDuration, number> = {
   '16': 1,
   '8': 2,
@@ -71,9 +72,9 @@ export function replaceScoreRange(
   ];
 }
 
-export function validateScore(value: unknown): ScoreNote[] {
-  if (!Array.isArray(value) || value.length > MAX_SCORE_NOTES)
-    throw new Error(`A score can contain up to ${MAX_SCORE_NOTES} notes or rests.`);
+export function validateScore(value: unknown, limit = MAX_SCORE_NOTES): ScoreNote[] {
+  if (!Array.isArray(value) || value.length > limit)
+    throw new Error(`A score can contain up to ${limit} notes or rests.`);
   const notes = value.map((entry: unknown): ScoreNote => {
     const note = entry as ScoreNote | null;
     if (

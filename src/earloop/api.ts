@@ -26,7 +26,8 @@ export interface EarLoopAPI {
     sessionId: string,
     score: ScoreNote[],
     meter?: ScoreMeter,
-    bpm?: number
+    bpm?: number,
+    takeId?: string
   ): Promise<Snapshot>;
   editNote(id: string, pitch: number | null): Promise<Snapshot>;
   restoreTake(): Promise<Snapshot>;
@@ -34,7 +35,13 @@ export interface EarLoopAPI {
   fresh(): Promise<Snapshot>;
   resume(id: string): Promise<Snapshot>;
   export(format: 'json' | 'mid' | 'md'): Promise<boolean>;
-  exportScore(id: string, score: ScoreNote[], meter?: ScoreMeter, bpm?: number): Promise<boolean>;
+  exportScore(
+    id: string,
+    score: ScoreNote[],
+    meter?: ScoreMeter,
+    bpm?: number,
+    format?: 'musicxml' | 'mid'
+  ): Promise<boolean>;
   deleteHistory(id: string): Promise<Snapshot>;
   onChanged(callback: (snapshot: Snapshot) => void): () => void;
   onMIDI(callback: (event: EarLoopMidiEvent) => void): () => void;

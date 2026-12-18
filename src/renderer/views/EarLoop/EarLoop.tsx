@@ -1,12 +1,13 @@
 /* eslint no-nested-ternary: off -- Each branch renders one mutually exclusive practice screen. */
 /* eslint jsx-a11y/label-has-associated-control: ["error", {"assert":"nesting", "depth":3}] */
 /* eslint no-bitwise: off -- MIDI status and SMF bytes require bit masks. */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, Card, CardContent, CardHeader, FormField, Input } from '@la-jarre-a-son/ui';
 import { Icon } from 'renderer/components';
 import { LiveScore, Snapshot } from '../../../earloop/api';
 import {
+  getSongScore,
   MusicState,
   noteName,
   partLabel,
@@ -207,6 +208,11 @@ export default function EarLoop(): JSX.Element {
   const take = s?.takes.at(-1);
   const scoreSession = !data?.recording && historySession?.track ? historySession : s;
   const scoreTrack = scoreSession?.track;
+  const scoreTrackId = scoreTrack?.id;
+  const songScore = useMemo(
+    () => (data && scoreTrackId ? getSongScore(data, scoreTrackId) : undefined),
+    [data, scoreTrackId]
+  );
   const automatic = connected && !s?.track?.id.startsWith('manual:');
   const immutable = busy || !!data?.recording || !!s?.completedAt;
   const acceptTrack = async (state: MusicState) => {
@@ -750,9 +756,10 @@ export default function EarLoop(): JSX.Element {
           {scoreSession && scoreTrack && (
             <PhraseScore
               key={scoreSession.id}
-              score={scoreSession.score}
-              meter={scoreSession.scoreMeter}
-              savedBpm={scoreSession.scoreBpm}
+              score={songScore?.score}
+              meter={songScore?.meter}
+              savedBpm={songScore?.bpm}
+              savedTakes={songScore?.takeIds}
               rememberedTempo={trackTempo(data, scoreTrack.id)}
               rememberTempo={(bpm) => api().rememberTrackTempo(scoreTrack.id, bpm)}
               defaults={settings.transcription}
@@ -767,11 +774,11 @@ export default function EarLoop(): JSX.Element {
               automaticTakeId={automaticTakeId}
               toggleRecording={scoreSession.id === s.id && !s.completedAt ? record : undefined}
               recordingDisabled={busy || !data.device || (!data.recording && !rangeOK)}
-              exportScore={(score, meter, bpm) =>
-                api().exportScore(scoreSession.id, score, meter, bpm)
+              exportScore={(score, meter, bpm, format) =>
+                api().exportScore(scoreSession.id, score, meter, bpm, format)
               }
-              save={async (score, meter, bpm) => {
-                apply(await api().saveScore(scoreSession.id, score, meter, bpm));
+              save={async (score, meter, bpm, takeId) => {
+                apply(await api().saveScore(scoreSession.id, score, meter, bpm, takeId));
               }}
             />
           )}

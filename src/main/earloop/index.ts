@@ -8,6 +8,7 @@ import { MidiInputDevice } from '../midi/MidiInputDevice';
 import { MidiMessage } from '../types';
 import {
   complete,
+  getSongScore,
   midiFile,
   newSession,
   partLabel,
@@ -21,7 +22,14 @@ import {
 } from '../../earloop/model';
 import { followMusic } from '../../earloop/followMusic';
 import { scoreMusicXml } from '../../earloop/musicxml';
-import { isScoreBpm, isScoreMeter, MAX_SCORE_NOTES, validateScore } from '../../earloop/score';
+import {
+  isScoreBpm,
+  isScoreMeter,
+  MAX_SCORE_NOTES,
+  MAX_SONG_SCORE_NOTES,
+  validateScore,
+} from '../../earloop/score';
+import scoreMidi from '../../earloop/scoreMidi';
 import { PracticeStore } from './store';
 import { MusicPlayback } from './music';
 
@@ -256,7 +264,7 @@ export function bindEarLoop(window: BrowserWindow): void {
       if (typeof trackId !== 'string' || !trackId) throw new Error('Track not found.');
       if (getStore().rememberTrackTempo(trackId, bpm)) broadcast('earloop:changed', snapshot());
     },
-    saveScore: (id: string, value: unknown, meter?: unknown, bpm?: unknown) => {
+    saveScore: (id: string, value: unknown, meter?: unknown, bpm?: unknown, takeId?: unknown) => {
       const s = getStore();
       const previous = s.value;
       const active = previous.active.id === id;
@@ -264,16 +272,24 @@ export function bindEarLoop(window: BrowserWindow): void {
       if (!session?.track) throw new Error('Practice phrase not found.');
       if (meter !== undefined && !isScoreMeter(meter)) throw new Error('Invalid time signature.');
       if (bpm !== undefined && !isScoreBpm(bpm)) throw new Error('Invalid tempo.');
+      const trackId = session.track.id;
+      const saved = getSongScore(previous, trackId);
+      if (
+        takeId !== undefined &&
+        (typeof takeId !== 'string' || takeId !== session.takes.at(-1)?.id)
+      )
+        throw new Error('This take is no longer available.');
+      if (typeof takeId === 'string' && saved?.takeIds.includes(takeId))
+        throw new Error('This take is already in the song score.');
       const updated = {
-        ...session,
-        score: validateScore(value),
-        scoreMeter: meter ?? session.scoreMeter,
-        scoreBpm: bpm ?? session.scoreBpm,
+        score: validateScore(value, MAX_SONG_SCORE_NOTES),
+        meter: meter ?? saved?.meter,
+        bpm: bpm ?? saved?.bpm,
+        takeIds: [...(saved?.takeIds ?? []), ...(typeof takeId === 'string' ? [takeId] : [])],
       };
       s.value = {
         ...previous,
-        active: active ? updated : previous.active,
-        history: previous.history.map((item) => (item.id === id ? updated : item)),
+        songScores: { ...previous.songScores, [trackId]: updated },
       };
       try {
         s.save();
@@ -372,27 +388,33 @@ export function bindEarLoop(window: BrowserWindow): void {
       await fs.promises.writeFile(result.filePath, data);
       return true;
     },
-    exportScore: async (id: string, value: unknown, meter?: unknown, bpm?: unknown) => {
+    exportScore: async (
+      id: string,
+      value: unknown,
+      meter?: unknown,
+      bpm?: unknown,
+      format = 'musicxml'
+    ) => {
       const archive = getStore().value;
       const session =
         archive.active.id === id ? archive.active : archive.history.find((item) => item.id === id);
       if (!session?.track) throw new Error('Practice phrase not found.');
+      if (format !== 'mid' && format !== 'musicxml') throw new Error('Unsupported format.');
       if (meter !== undefined && !isScoreMeter(meter)) throw new Error('Invalid time signature.');
       if (bpm !== undefined && !isScoreBpm(bpm)) throw new Error('Invalid tempo.');
-      const score = validateScore(value);
+      const score = validateScore(value, MAX_SONG_SCORE_NOTES);
       if (!score.length) throw new Error('Generate or enter notes first.');
-      const xml = scoreMusicXml(
-        score,
-        meter ?? session.scoreMeter ?? 4,
-        session.track.title,
-        bpm ?? session.scoreBpm
-      );
+      const title = session.track.title.replace(/[/\\:]/g, '-');
+      const output =
+        format === 'mid'
+          ? Buffer.from(scoreMidi(score, bpm ?? 100, meter ?? 4))
+          : scoreMusicXml(score, meter ?? 4, session.track.title, bpm);
       const result = await dialog.showSaveDialog(window, {
-        defaultPath: `EarLoop-${session.id.slice(0, 8)}.musicxml`,
-        filters: [{ name: 'MusicXML', extensions: ['musicxml'] }],
+        defaultPath: `${title} - EarLoop.${format}`,
+        filters: [{ name: format === 'mid' ? 'MIDI' : 'MusicXML', extensions: [format] }],
       });
       if (result.canceled || !result.filePath) return false;
-      await fs.promises.writeFile(result.filePath, xml);
+      await fs.promises.writeFile(result.filePath, output);
       return true;
     },
     deleteHistory: (id: string) => {

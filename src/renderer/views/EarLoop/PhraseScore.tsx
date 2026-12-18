@@ -7,7 +7,7 @@ import {
   cleanScoreTies,
   filterScoreNotes,
   isScoreBpm,
-  MAX_SCORE_NOTES,
+  MAX_SONG_SCORE_NOTES,
   replaceScoreRange,
   ScoreMeter,
   ScoreNote,
@@ -26,6 +26,7 @@ type Props = {
   score: ScoreNote[] | undefined;
   meter: ScoreMeter | undefined;
   savedBpm: number | undefined;
+  savedTakes: string[] | undefined;
   rememberedTempo: number | undefined;
   rememberTempo: (bpm: number) => Promise<void>;
   defaults: TranscriptionSettings;
@@ -38,14 +39,20 @@ type Props = {
   automaticTakeId: string | undefined;
   toggleRecording: (() => void) | undefined;
   recordingDisabled: boolean;
-  exportScore: (score: ScoreNote[], meter?: ScoreMeter, bpm?: number) => Promise<boolean>;
-  save: (score: ScoreNote[], meter?: ScoreMeter, bpm?: number) => Promise<void>;
+  exportScore: (
+    score: ScoreNote[],
+    meter?: ScoreMeter,
+    bpm?: number,
+    format?: 'musicxml' | 'mid'
+  ) => Promise<boolean>;
+  save: (score: ScoreNote[], meter?: ScoreMeter, bpm?: number, takeId?: string) => Promise<void>;
 };
 
 export default function PhraseScore({
   score = emptyScore,
   meter,
   savedBpm,
+  savedTakes,
   rememberedTempo,
   rememberTempo,
   defaults,
@@ -86,8 +93,12 @@ export default function PhraseScore({
   const [tempoError, setTempoError] = useState(false);
   const live = liveNotes !== undefined;
   const autoPreview = automaticTakeId !== dismissedTakeId && automaticTakeId === take?.id;
+  const pendingTake = take && !savedTakes?.includes(take.id) ? take : undefined;
   const source =
-    liveNotes ?? (take && (autoPreview || take.id === previewTakeId) ? take.notes : undefined);
+    liveNotes ??
+    (pendingTake && (autoPreview || pendingTake.id === previewTakeId)
+      ? pendingTake.notes
+      : undefined);
   const transcription = useMemo(() => {
     if (!source?.length) return null;
     try {
@@ -101,10 +112,15 @@ export default function PhraseScore({
     }
   }, [source, bpm, inputMeter, subdivision, mergeShortRests]);
   const editedPreview = !live && source && draft?.takeId === take?.id ? draft : undefined;
-  const preview = editedPreview?.score ?? transcription?.score;
-  const visibleScore = preview ?? (live ? emptyScore : score);
-  const visibleMeter = live || preview ? inputMeter : meter;
-  const visibleBpm = preview ? Number(bpm) : savedBpm;
+  const combined = useMemo(
+    () => transcription?.score && [...score, ...transcription.score],
+    [score, transcription]
+  );
+  const preview = editedPreview?.score ?? combined;
+  const visibleScore = preview ?? score;
+  const visibleMeter = meter ?? (live || preview ? inputMeter : undefined);
+  const visibleBpm = savedBpm ?? (preview ? Number(bpm) : undefined);
+  const tooLong = visibleScore.length > MAX_SONG_SCORE_NOTES;
   const history = preview ? editedPreview?.history ?? emptyHistory : savedHistory;
   const closePreview = () => {
     setPreviewTakeId(undefined);
@@ -149,13 +165,18 @@ export default function PhraseScore({
     setBoxSelection(indices);
   };
 
-  const persist = async (next: ScoreNote[], nextMeter = meter, nextBpm = savedBpm) => {
+  const persist = async (
+    next: ScoreNote[],
+    nextMeter?: ScoreMeter,
+    nextBpm?: number,
+    takeId?: string
+  ) => {
     if (savingRef.current) return false;
     savingRef.current = true;
     setSaving(true);
     setStatus(null);
     try {
-      await save(cleanScoreTies(next), nextMeter, nextBpm);
+      await save(cleanScoreTies(next), nextMeter ?? meter, nextBpm ?? savedBpm, takeId);
       closePreview();
       setStatus('saved');
       return true;
@@ -197,7 +218,13 @@ export default function PhraseScore({
   };
 
   const savePreview = async () => {
-    if (preview && (await persist(preview, inputMeter, Number(bpm)))) setSavedHistory(history);
+    if (
+      preview &&
+      pendingTake &&
+      !tooLong &&
+      (await persist(preview, visibleMeter, visibleBpm, pendingTake.id))
+    )
+      setSavedHistory(history);
   };
 
   const historyKeys = async (event: React.KeyboardEvent) => {
@@ -209,7 +236,7 @@ export default function PhraseScore({
   };
 
   const canPaste =
-    clipboard.length > 0 && visibleScore.length + clipboard.length <= MAX_SCORE_NOTES;
+    clipboard.length > 0 && visibleScore.length + clipboard.length <= MAX_SONG_SCORE_NOTES;
   const copyNotes = async (cut: boolean) => {
     if (firstSelected === undefined || live || saving) return;
     const notes = filterScoreNotes(visibleScore, (index) => selection.has(index));
@@ -266,11 +293,11 @@ export default function PhraseScore({
     if (estimate !== undefined && taps !== tempoTaps) updateTempo(String(estimate));
   };
 
-  const download = async () => {
+  const download = async (format: 'musicxml' | 'mid') => {
     setExportError('');
     setExporting(true);
     try {
-      await exportScore(visibleScore, visibleMeter, visibleBpm);
+      await exportScore(visibleScore, visibleMeter, visibleBpm, format);
     } catch {
       setExportError('Export failed. Try again.');
     } finally {
@@ -281,7 +308,7 @@ export default function PhraseScore({
   let tapHint = 'Click or press Space on each beat';
   if (tempoTaps.length === 1) tapHint = 'Tap again';
   if (tapEstimate !== undefined) tapHint = `Estimated: ${tapEstimate} BPM`;
-  let scoreTitle = preview ? 'Score Preview' : 'Score';
+  let scoreTitle = preview ? 'Song Score Preview' : 'Song Score';
   if (live) scoreTitle = 'Live Score';
 
   return (
@@ -368,23 +395,43 @@ export default function PhraseScore({
                 describedBy={visibleScore.length > 0 ? `${editorId}-selection-help` : undefined}
               />
               {transcription?.error && <p role="alert">{transcription.error}</p>}
+              {!live && tooLong && (
+                <p role="alert">
+                  The song score can contain up to {MAX_SONG_SCORE_NOTES} notes or rests.
+                </p>
+              )}
               {!live && (preview || visibleScore.length > 0) && (
                 <div className="el-actions">
                   {preview && (
                     <Button
                       size="sm"
                       type="button"
-                      disabled={saving}
+                      disabled={saving || tooLong}
                       intent="primary"
                       onClick={savePreview}
                     >
-                      {score.length ? 'Replace Saved Score' : 'Save Score'}
+                      {score.length ? 'Append to Song Score' : 'Save Song Score'}
                     </Button>
                   )}
                   {visibleScore.length > 0 && (
-                    <Button size="sm" type="button" disabled={exporting} onClick={download}>
-                      Export MusicXML
-                    </Button>
+                    <>
+                      <Button
+                        size="sm"
+                        type="button"
+                        disabled={exporting || tooLong}
+                        onClick={() => download('musicxml')}
+                      >
+                        Export MusicXML
+                      </Button>
+                      <Button
+                        size="sm"
+                        type="button"
+                        disabled={exporting || tooLong}
+                        onClick={() => download('mid')}
+                      >
+                        Export Score MIDI
+                      </Button>
+                    </>
                   )}
                   {preview && (
                     <Button size="sm" type="button" disabled={saving} onClick={closePreview}>
@@ -420,9 +467,9 @@ export default function PhraseScore({
               onSubmit={(event) => {
                 event.preventDefault();
                 setStatus(null);
-                if (take && !live) {
+                if (pendingTake && !live) {
                   selectNote(null);
-                  setPreviewTakeId(take.id);
+                  setPreviewTakeId(pendingTake.id);
                 }
               }}
             >
@@ -517,7 +564,7 @@ export default function PhraseScore({
                 />
                 Merge Short Rests
               </label>
-              {!!take?.notes.length && !live && !preview && (
+              {!!pendingTake?.notes.length && !live && !preview && (
                 <Button size="sm" type="submit" disabled={saving}>
                   Preview Take
                 </Button>

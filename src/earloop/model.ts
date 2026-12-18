@@ -78,12 +78,46 @@ export type Session = {
   evidenceSource: 'selfReported' | 'midiObserved';
   assessmentStatus: 'unassessed';
 };
+export type SongScore = {
+  score: ScoreNote[];
+  meter?: ScoreMeter;
+  bpm?: number;
+  takeIds: string[];
+};
+
 export type Archive = {
   version: 1;
   active: Session;
   history: Session[];
   trackTempos?: Record<string, number>;
+  songScores?: Record<string, SongScore>;
 };
+
+/** Older archives stored a separate score on each practice phrase. */
+export function getSongScore(archive: Archive, trackId: string): SongScore | undefined {
+  const saved =
+    archive.songScores && Object.prototype.hasOwnProperty.call(archive.songScores, trackId)
+      ? archive.songScores[trackId]
+      : undefined;
+  if (saved) return saved;
+  const phrases = new Map<string, Session>();
+  [...archive.history, archive.active].forEach((session) => {
+    if (session.track?.id !== trackId || session.score === undefined) return;
+    const key = JSON.stringify([session.a, session.b, session.target]);
+    phrases.set(key, session);
+  });
+  const ordered = [...phrases.values()]
+    .filter((session) => session.score?.length)
+    .sort((left, right) => left.a - right.a);
+  if (!ordered.length) return undefined;
+  return {
+    score: ordered.flatMap((session) => session.score ?? []),
+    meter: ordered[0].scoreMeter,
+    bpm: ordered[0].scoreBpm,
+    takeIds: ordered.flatMap((session) => session.takes.at(-1)?.id ?? []),
+  };
+}
+
 export function trackTempo(archive: Archive, trackId: string): number | undefined {
   const remembered = archive.trackTempos?.[trackId];
   if (typeof remembered === 'number') return remembered;
@@ -228,8 +262,13 @@ export class Recorder {
     };
   }
 }
-/** SMF 0: 1000 ticks/quarter at 60 BPM; nearest-ms export only. JSON keeps original timing. */
-export function midiFile(events: RawEvent[]): Uint8Array {
+/** Encode already ordered events at 1000 ticks per quarter note. */
+export function encodeMidi(
+  events: { tick: number; message: RawEvent['message'] }[],
+  bpm: number,
+  endTick: number,
+  meter?: ScoreMeter
+): Uint8Array {
   const be = (n: number, size: number) =>
     Array.from({ length: size }, (_, i) => (n >>> ((size - i - 1) * 8)) & 255);
   const vlq = (value: number) => {
@@ -242,17 +281,14 @@ export function midiFile(events: RawEvent[]): Uint8Array {
     }
     return out;
   };
-  const track = [0, 255, 81, 3, 15, 66, 64];
+  const track = [0, 255, 81, 3, ...be(Math.round(60000000 / bpm), 3)];
+  if (meter) track.push(0, 255, 88, 4, meter, 2, 24, 8);
   let previous = 0;
-  [...events]
-    .sort((a, b) => a.time - b.time)
-    .forEach((e) => {
-      if (!Number.isFinite(e.time) || e.time < 0 || e.time > 3600) return;
-      const tick = Math.round(e.time * 1000);
-      track.push(...vlq(tick - previous), ...e.message);
-      previous = tick;
-    });
-  track.push(0, 255, 47, 0);
+  events.forEach(({ tick, message }) => {
+    track.push(...vlq(tick - previous), ...message);
+    previous = tick;
+  });
+  track.push(...vlq(endTick - previous), 255, 47, 0);
   return Uint8Array.from([
     77,
     84,
@@ -271,4 +307,13 @@ export function midiFile(events: RawEvent[]): Uint8Array {
     ...be(track.length, 4),
     ...track,
   ]);
+}
+
+/** SMF 0: 1000 ticks/quarter at 60 BPM; nearest-ms export only. JSON keeps original timing. */
+export function midiFile(events: RawEvent[]): Uint8Array {
+  const timed = events
+    .filter(({ time }) => Number.isFinite(time) && time >= 0 && time <= 3600)
+    .sort((a, b) => a.time - b.time)
+    .map(({ time, message }) => ({ tick: Math.round(time * 1000), message }));
+  return encodeMidi(timed, 60, timed.at(-1)?.tick ?? 0);
 }

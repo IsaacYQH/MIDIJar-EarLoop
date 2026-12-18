@@ -2,6 +2,8 @@ import type { Note } from './model';
 import {
   cleanScoreTies,
   filterScoreNotes,
+  pasteAfterRest,
+  scoreEditPositions,
   replaceScoreRange,
   scoreMeasures,
   transcribeTake,
@@ -10,7 +12,15 @@ import {
 import type { ScoreNote } from './score';
 
 function played(pitch: number, start: number, duration: number): Note {
-  return { id: String(start), pitch, start, duration, channel: 0, velocity: 90, source: 'test' };
+  return {
+    id: String(start),
+    pitch,
+    start,
+    duration,
+    channel: 0,
+    velocity: 90,
+    source: 'test',
+  };
 }
 
 test('cuts and pastes notes and rests without tying newly adjacent notes together', () => {
@@ -107,7 +117,10 @@ test('uses the specified BPM and quarter-note grid for both onsets and releases'
 test('can remove one sixteenth rest while keeping longer pauses and original timing', () => {
   const first = played(60, 0, 0.375);
   const take = [first, played(62, 0.5, 0.25), played(64, 1, 0.25)];
-  expect(transcribeTake(take, 120, 4, 16)).toContainEqual({ pitch: null, duration: '16' });
+  expect(transcribeTake(take, 120, 4, 16)).toContainEqual({
+    pitch: null,
+    duration: '16',
+  });
   expect(transcribeTake(take, 120, 4, 16, true)).toEqual([
     { pitch: 60, duration: 'q' },
     { pitch: 62, duration: '8' },
@@ -115,4 +128,34 @@ test('can remove one sixteenth rest while keeping longer pauses and original tim
     { pitch: 64, duration: '8' },
   ]);
   expect(first.duration).toBe(0.375);
+});
+
+test('can anchor a paste after the final displayed rest without saving unused padding', () => {
+  const note: ScoreNote = { pitch: 60, duration: '8' };
+  const { written, positions } = scoreEditPositions([note], 4);
+  expect(written).toEqual([note]);
+  expect(positions).toEqual(scoreMeasures(written, 4).flat());
+  expect(pasteAfterRest(positions, positions.length, [note], 4)).toEqual([...positions, note]);
+  expect(pasteAfterRest(positions.slice(0, 2), 2, [note], 4)).toEqual([note, positions[1], note]);
+});
+
+test('pasting after a rest keeps later onsets fixed or refuses a collision', () => {
+  const rest: ScoreNote = { pitch: null, duration: 'q' };
+  const note: ScoreNote = { pitch: 62, duration: '8' };
+  const score = [rest, rest, note];
+  expect(pasteAfterRest(score, 1, [note], 4)).toEqual([
+    rest,
+    note,
+    { pitch: null, duration: '8' },
+    note,
+  ]);
+  expect(pasteAfterRest(score, 1, [note, note], 4)).toEqual([rest, note, note, note]);
+  expect(pasteAfterRest(score, 1, [note, note, note], 4)).toBeUndefined();
+  expect(pasteAfterRest(score, 2, [note], 4)).toBeUndefined();
+});
+
+test('a rest crossing a bar has separate selectable parts', () => {
+  const note: ScoreNote = { pitch: 62, duration: 'hd' };
+  const { written } = scoreEditPositions([note, { pitch: null, duration: 'h' }], 4);
+  expect(written).toEqual([note, { pitch: null, duration: 'q' }, { pitch: null, duration: 'q' }]);
 });

@@ -8,6 +8,8 @@ import {
   filterScoreNotes,
   isScoreBpm,
   MAX_SONG_SCORE_NOTES,
+  pasteAfterRest,
+  scoreEditPositions,
   replaceScoreRange,
   ScoreMeter,
   ScoreNote,
@@ -130,9 +132,13 @@ export default function PhraseScore({
     setLastSelected(null);
     setBoxSelection(undefined);
   };
-  const activeIndex = selected !== null && selected < visibleScore.length ? selected : null;
+  const { written, positions } = useMemo(
+    () => scoreEditPositions(visibleScore, visibleMeter),
+    [visibleScore, visibleMeter]
+  );
+  const activeIndex = selected !== null && selected < positions.length ? selected : null;
   const lastIndex =
-    activeIndex !== null && lastSelected !== null && lastSelected < visibleScore.length
+    activeIndex !== null && lastSelected !== null && lastSelected < positions.length
       ? lastSelected
       : activeIndex;
   const range =
@@ -143,11 +149,14 @@ export default function PhraseScore({
         }
       : undefined;
   const selectedIndices =
-    boxSelection?.filter((index) => index < visibleScore.length) ??
+    boxSelection?.filter((index) => index < positions.length) ??
     Array.from({ length: range ? range.end - range.start : 0 }, (_, i) => (range?.start ?? 0) + i);
   const selection = new Set(selectedIndices);
   const [firstSelected] = selectedIndices;
-  const insertAt = firstSelected ?? visibleScore.length;
+  const afterRest = selection.size === 1 && positions[firstSelected]?.pitch === null;
+  const insertAt = afterRest ? firstSelected + 1 : firstSelected ?? written.length;
+  const pasteBase = insertAt > written.length ? positions.slice(0, insertAt) : written;
+  const canCut = firstSelected !== undefined && firstSelected < written.length;
 
   const selectNote = (index: number | null, extend = false) => {
     setBoxSelection(undefined);
@@ -192,7 +201,11 @@ export default function PhraseScore({
   const applyEdit = async (next: ScoreNote[], nextHistory: ScoreHistory) => {
     if (live || savingRef.current) return false;
     if (preview && take) {
-      setDraft({ takeId: take.id, score: cleanScoreTies(next), history: nextHistory });
+      setDraft({
+        takeId: take.id,
+        score: cleanScoreTies(next),
+        history: nextHistory,
+      });
       setStatus(null);
       return true;
     }
@@ -202,7 +215,10 @@ export default function PhraseScore({
   };
 
   const edit = (next: ScoreNote[]) =>
-    applyEdit(next, { undo: [...history.undo, visibleScore].slice(-HISTORY_LIMIT), redo: [] });
+    applyEdit(next, {
+      undo: [...history.undo, visibleScore].slice(-HISTORY_LIMIT),
+      redo: [],
+    });
 
   const moveHistory = async (direction: keyof ScoreHistory) => {
     const other = direction === 'undo' ? 'redo' : 'undo';
@@ -235,21 +251,26 @@ export default function PhraseScore({
     if (!event.repeat) await moveHistory(event.shiftKey || key === 'y' ? 'redo' : 'undo');
   };
 
-  const canPaste =
-    clipboard.length > 0 && visibleScore.length + clipboard.length <= MAX_SONG_SCORE_NOTES;
+  const pasted = !clipboard.length
+    ? undefined
+    : afterRest
+    ? pasteAfterRest(pasteBase, insertAt, clipboard, visibleMeter ?? 4)
+    : replaceScoreRange(pasteBase, insertAt, insertAt, clipboard);
+  const conflict = afterRest && clipboard.length > 0 && !pasted;
+  const canPaste = pasted && pasted.length <= MAX_SONG_SCORE_NOTES;
   const copyNotes = async (cut: boolean) => {
-    if (firstSelected === undefined || live || saving) return;
-    const notes = filterScoreNotes(visibleScore, (index) => selection.has(index));
+    if (firstSelected === undefined || (cut && !canCut) || live || saving) return;
+    const notes = filterScoreNotes(positions, (index) => selection.has(index));
     if (cut) {
-      const remaining = filterScoreNotes(visibleScore, (index) => !selection.has(index));
+      const remaining = filterScoreNotes(written, (index) => !selection.has(index));
       if (!(await edit(remaining))) return;
       selectNote(firstSelected < remaining.length ? firstSelected : null);
     }
     setClipboard(notes);
   };
-  const pasteNotes = async () => {
-    if (!canPaste || !(await edit(replaceScoreRange(visibleScore, insertAt, insertAt, clipboard))))
-      return;
+  const pasteNotes = async (shiftLater = false) => {
+    const next = shiftLater ? replaceScoreRange(pasteBase, insertAt, insertAt, clipboard) : pasted;
+    if (!next || next.length > MAX_SONG_SCORE_NOTES || !(await edit(next))) return;
     selectNote(insertAt);
     setLastSelected(insertAt + clipboard.length - 1);
   };
@@ -265,7 +286,7 @@ export default function PhraseScore({
         const cursor = event.shiftKey ? lastIndex : activeIndex;
         const step = event.key === 'ArrowRight' ? 1 : -1;
         const index =
-          cursor === null ? 0 : Math.max(0, Math.min(visibleScore.length - 1, cursor + step));
+          cursor === null ? 0 : Math.max(0, Math.min(positions.length - 1, cursor + step));
         selectNote(index, event.shiftKey);
       }
       return;
@@ -349,7 +370,7 @@ export default function PhraseScore({
                       <Button
                         size="sm"
                         type="button"
-                        disabled={!selection.size || saving}
+                        disabled={!canCut || saving}
                         onClick={() => copyNotes(true)}
                       >
                         Cut
@@ -366,10 +387,26 @@ export default function PhraseScore({
                         size="sm"
                         type="button"
                         disabled={!canPaste || saving}
-                        onClick={pasteNotes}
+                        onClick={() => pasteNotes()}
                       >
-                        {selection.size ? 'Paste Before' : 'Paste at End'}
+                        {afterRest
+                          ? 'Paste After Rest'
+                          : selection.size
+                          ? 'Paste Before'
+                          : 'Paste at End'}
                       </Button>
+                      {conflict && (
+                        <Button
+                          size="sm"
+                          type="button"
+                          disabled={
+                            saving || pasteBase.length + clipboard.length > MAX_SONG_SCORE_NOTES
+                          }
+                          onClick={() => pasteNotes(true)}
+                        >
+                          Insert &amp; Shift
+                        </Button>
+                      )}
                       {selection.size > 0 && (
                         <span className="el-hint" role="status">
                           {selection.size} selected
@@ -378,14 +415,17 @@ export default function PhraseScore({
                     </div>
                     {visibleScore.length > 0 && (
                       <p id={`${editorId}-selection-help`} className="el-hint">
-                        Drag to box-select notes. Hold Shift with a click or an arrow key to select
-                        a range.
+                        {conflict
+                          ? 'Not enough silence. Insert & Shift moves later notes to the right.'
+                          : afterRest
+                          ? 'Paste starts after this rest and uses the silence that follows.'
+                          : 'Click a rest to paste after it. Drag to select notes and rests, or use Shift with a click or arrow key.'}
                       </p>
                     )}
                   </>
                 )}
               <ScorePreview
-                score={visibleScore}
+                score={positions}
                 meter={visibleMeter}
                 followEnd={live}
                 selection={selection}

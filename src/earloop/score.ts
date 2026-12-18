@@ -123,6 +123,46 @@ function spellSpan(pitch: ScoreNote['pitch'], start: number, end: number, meter:
   return notes;
 }
 
+/** Give each displayed rest an edit position, keeping final padding virtual until used. */
+export function scoreEditPositions(score: ScoreNote[], meter?: ScoreMeter) {
+  if (!meter) return { written: score, positions: score };
+  const bar = meter * 4;
+  let cursor = 0;
+  const written = score.flatMap((note) => {
+    const start = cursor;
+    cursor += SCORE_TICKS[note.duration];
+    return note.pitch === null && cursor - start > bar - (start % bar)
+      ? spellSpan(null, start, cursor, meter)
+      : [note];
+  });
+  const padding = spellSpan(null, cursor, Math.ceil(cursor / bar) * bar, meter);
+  return { written, positions: written.concat(padding) };
+}
+
+/** Consume only silence after the anchor. Never overwrite or move a later onset. */
+export function pasteAfterRest(
+  score: ScoreNote[],
+  start: number,
+  clipboard: ScoreNote[],
+  meter: ScoreMeter
+): ScoreNote[] | undefined {
+  const ticks = (notes: ScoreNote[]) =>
+    notes.reduce((sum, note) => sum + SCORE_TICKS[note.duration], 0);
+  const offset = ticks(score.slice(0, start));
+  const end = offset + ticks(clipboard);
+  let cursor = offset;
+  let next = start;
+  while (cursor < end && next < score.length) {
+    if (score[next].pitch !== null) return undefined;
+    cursor += SCORE_TICKS[score[next].duration];
+    next += 1;
+  }
+  return replaceScoreRange(score, start, next, [
+    ...clipboard,
+    ...spellSpan(null, end, cursor, meter),
+  ]);
+}
+
 export function scoreMeasures(score: ScoreNote[], meter: ScoreMeter): ScoreNote[][] {
   const measures: ScoreNote[][] = [];
   const bar = meter * 4;

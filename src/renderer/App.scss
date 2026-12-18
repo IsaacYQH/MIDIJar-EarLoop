@@ -10,6 +10,26 @@ $font-path: '../assets/fonts';
 @import '@la-jarre-a-son/ui/lib/theme/jar/dark';
 
 :global {
+  body.theme-jar--dark {
+    --action-text: #9acbff;
+    --action-text-hover: #d6ebff;
+    --Link--primary_color: var(--action-text);
+    --Link--primary_outlineColor: var(--action-text);
+    --Link--primary--hover_color: var(--action-text-hover);
+    --Link--primary--active_color: var(--action-text);
+    --Button--outlined--primary_color: var(--action-text);
+  }
+
+  :where(.theme-jar--dark) a:where(:not([class])) {
+    color: var(--action-text);
+    text-underline-offset: 0.18em;
+
+    &:hover,
+    &:focus-visible {
+      color: var(--action-text-hover);
+    }
+  }
+
   html,
   body {
     height: 100%;

@@ -44,6 +44,19 @@ export function cleanScoreTies(score: ScoreNote[]): ScoreNote[] {
   );
 }
 
+/** Keep only the chosen positions, preserving ties between originally adjacent notes. */
+export function filterScoreNotes(
+  score: ScoreNote[],
+  keep: (index: number) => boolean
+): ScoreNote[] {
+  return score.flatMap((note, index) => {
+    if (!keep(index)) return [];
+    return note.tie && (index + 1 === score.length || !keep(index + 1))
+      ? [{ pitch: note.pitch, duration: note.duration }]
+      : [note];
+  });
+}
+
 /** Replace a range of notes without joining ties across the edit boundaries. */
 export function replaceScoreRange(
   score: ScoreNote[],

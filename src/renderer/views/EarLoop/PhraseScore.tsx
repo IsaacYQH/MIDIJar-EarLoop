@@ -5,6 +5,7 @@ import type { TranscriptionSettings } from 'main/types/Settings';
 import { Note, Take } from '../../../earloop/model';
 import {
   cleanScoreTies,
+  filterScoreNotes,
   isScoreBpm,
   MAX_SCORE_NOTES,
   replaceScoreRange,
@@ -60,6 +61,7 @@ export default function PhraseScore({
   const editorId = useId();
   const [selected, setSelected] = useState<number | null>(null);
   const [lastSelected, setLastSelected] = useState<number | null>(null);
+  const [boxSelection, setBoxSelection] = useState<number[]>();
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<'saved' | 'failed' | null>(null);
   const [bpm, setBpm] = useState(String(rememberedTempo ?? savedBpm ?? defaults.defaultTempo));
@@ -100,6 +102,7 @@ export default function PhraseScore({
     setDraft(undefined);
     setSelected(null);
     setLastSelected(null);
+    setBoxSelection(undefined);
   };
   const activeIndex = selected !== null && selected < visibleScore.length ? selected : null;
   const lastIndex =
@@ -113,15 +116,27 @@ export default function PhraseScore({
           end: Math.max(activeIndex, lastIndex) + 1,
         }
       : undefined;
-  const insertAt = range?.start ?? visibleScore.length;
+  const selectedIndices =
+    boxSelection?.filter((index) => index < visibleScore.length) ??
+    Array.from({ length: range ? range.end - range.start : 0 }, (_, i) => (range?.start ?? 0) + i);
+  const selection = new Set(selectedIndices);
+  const [firstSelected] = selectedIndices;
+  const insertAt = firstSelected ?? visibleScore.length;
 
   const selectNote = (index: number | null, extend = false) => {
+    setBoxSelection(undefined);
     if (extend && activeIndex !== null) {
       setLastSelected(index);
       return;
     }
     setSelected(index);
     setLastSelected(null);
+  };
+
+  const selectBox = (indices: number[]) => {
+    setSelected(indices[0] ?? null);
+    setLastSelected(indices.at(-1) ?? null);
+    setBoxSelection(indices);
   };
 
   const persist = async (next: ScoreNote[], nextMeter = meter, nextBpm = savedBpm) => {
@@ -153,19 +168,19 @@ export default function PhraseScore({
   const canPaste =
     clipboard.length > 0 && visibleScore.length + clipboard.length <= MAX_SCORE_NOTES;
   const copyNotes = async (cut: boolean) => {
-    if (!range || live || saving) return;
-    const notes = cleanScoreTies(visibleScore.slice(range.start, range.end));
+    if (firstSelected === undefined || live || saving) return;
+    const notes = filterScoreNotes(visibleScore, (index) => selection.has(index));
     if (cut) {
-      const remaining = replaceScoreRange(visibleScore, range.start, range.end);
+      const remaining = filterScoreNotes(visibleScore, (index) => !selection.has(index));
       if (!(await edit(remaining))) return;
-      selectNote(range.start < remaining.length ? range.start : null);
+      selectNote(firstSelected < remaining.length ? firstSelected : null);
     }
     setClipboard(notes);
   };
   const pasteNotes = async () => {
     if (!canPaste || !(await edit(replaceScoreRange(visibleScore, insertAt, insertAt, clipboard))))
       return;
-    setSelected(insertAt);
+    selectNote(insertAt);
     setLastSelected(insertAt + clipboard.length - 1);
   };
   const scoreKeys = async (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -242,7 +257,7 @@ export default function PhraseScore({
                     <Button
                       size="sm"
                       type="button"
-                      disabled={!range || saving}
+                      disabled={!selection.size || saving}
                       onClick={() => copyNotes(true)}
                     >
                       Cut
@@ -250,7 +265,7 @@ export default function PhraseScore({
                     <Button
                       size="sm"
                       type="button"
-                      disabled={!range || saving}
+                      disabled={!selection.size || saving}
                       onClick={() => copyNotes(false)}
                     >
                       Copy
@@ -261,20 +276,17 @@ export default function PhraseScore({
                       disabled={!canPaste || saving}
                       onClick={pasteNotes}
                     >
-                      {range ? 'Paste Before' : 'Paste at End'}
+                      {selection.size ? 'Paste Before' : 'Paste at End'}
                     </Button>
-                    {range && (
+                    {selection.size > 0 && (
                       <span className="el-hint" role="status">
-                        Selected:{' '}
-                        {range.end === range.start + 1
-                          ? range.end
-                          : `${range.start + 1}–${range.end}`}
+                        {selection.size} selected
                       </span>
                     )}
                   </div>
                   {visibleScore.length > 0 && (
                     <p id={`${editorId}-selection-help`} className="el-hint">
-                      Select notes by clicking or using the arrow keys. Hold Shift to select a
+                      Drag to box-select notes. Hold Shift with a click or an arrow key to select a
                       range.
                     </p>
                   )}
@@ -284,8 +296,9 @@ export default function PhraseScore({
                 score={visibleScore}
                 meter={visibleMeter}
                 followEnd={live}
-                selection={range}
+                selection={selection}
                 onSelect={live || saving ? undefined : selectNote}
+                onBoxSelect={live || saving ? undefined : selectBox}
                 onKeyDown={live || saving ? undefined : scoreKeys}
                 describedBy={visibleScore.length > 0 ? `${editorId}-selection-help` : undefined}
               />

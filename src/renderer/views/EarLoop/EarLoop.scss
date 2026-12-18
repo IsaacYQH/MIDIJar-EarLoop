@@ -122,6 +122,22 @@
     margin: 0 auto;
   }
 
+  .el-score-preview[data-editable] {
+    user-select: none;
+  }
+
+  .el-score-preview [data-selection-box] {
+    display: none;
+    fill: $color-primary-normal;
+    fill-opacity: 0.16;
+    stroke: $color-primary-normal;
+    pointer-events: none;
+  }
+
+  .el-score-preview [data-box-visible] {
+    display: initial;
+  }
+
   .el-score-preview [data-note-index] {
     fill: transparent;
     pointer-events: none;

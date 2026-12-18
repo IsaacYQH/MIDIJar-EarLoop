@@ -23,6 +23,21 @@ import {
 import { noteToVex } from '../../components/Notation/utils';
 
 const NOTES_PER_LINE = 8;
+const BOX_DRAG_THRESHOLD = 4;
+
+function svgPoint(svg: SVGSVGElement, x: number, y: number): DOMPoint | undefined {
+  const transform = svg.getScreenCTM();
+  if (!transform) return undefined;
+  return new DOMPoint(x, y).matrixTransform(transform.inverse());
+}
+
+function drawSelectionBox(box: SVGRectElement, origin: DOMPoint, point: DOMPoint): void {
+  box.setAttribute('x', String(Math.min(origin.x, point.x)));
+  box.setAttribute('y', String(Math.min(origin.y, point.y)));
+  box.setAttribute('width', String(Math.abs(origin.x - point.x)));
+  box.setAttribute('height', String(Math.abs(origin.y - point.y)));
+  box.setAttribute('data-box-visible', '');
+}
 
 function staffNote({ pitch, duration }: ScoreNote): StaveNote {
   const spelling = pitch === null ? null : noteToVex(noteName(pitch).replace('♯', '#'));
@@ -43,20 +58,22 @@ export default function ScorePreview({
   followEnd,
   selection,
   onSelect,
+  onBoxSelect,
   onKeyDown,
   describedBy,
 }: {
   score: ScoreNote[];
   meter: ScoreMeter | undefined;
   followEnd: boolean;
-  selection?: { start: number; end: number };
+  selection?: ReadonlySet<number>;
   onSelect?: (index: number | null, extend: boolean) => void;
+  onBoxSelect?: (indices: number[]) => void;
   onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
   describedBy?: string;
 }): JSX.Element {
   const container = useRef<HTMLDivElement>(null);
-  const start = selection?.start ?? 0;
-  const end = selection?.end ?? 0;
+  const drag = useRef<{ id: number; x: number; y: number; origin: DOMPoint; started: boolean }>();
+  const suppressClick = useRef(false);
 
   useEffect(() => {
     const element = container.current;
@@ -121,6 +138,10 @@ export default function ScorePreview({
       });
     });
 
+    const box = element.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    box.setAttribute('data-selection-box', '');
+    svg?.appendChild(box);
+
     if (followEnd) {
       const pane = element.closest('.el-score-pane');
       if (pane) pane.scrollTop = pane.scrollHeight;
@@ -132,9 +153,72 @@ export default function ScorePreview({
   useEffect(() => {
     container.current?.querySelectorAll<SVGElement>('[data-note-index]').forEach((hit) => {
       const index = Number(hit.dataset.noteIndex);
-      hit.toggleAttribute('data-selected', start <= index && index < end);
+      hit.toggleAttribute('data-selected', !!selection?.has(index));
     });
-  }, [score, meter, followEnd, start, end]);
+  }, [score, meter, followEnd, selection]);
+
+  const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!onBoxSelect || event.button !== 0 || event.pointerType === 'touch') return;
+    const svg = event.currentTarget.querySelector('svg');
+    const origin = svg && svgPoint(svg, event.clientX, event.clientY);
+    suppressClick.current = false;
+    if (origin) {
+      drag.current = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        origin,
+        started: false,
+      };
+    }
+  };
+
+  const moveDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const gesture = drag.current;
+    if (!gesture || gesture.id !== event.pointerId || !onBoxSelect) return;
+    const element = event.currentTarget;
+    if (!gesture.started) {
+      if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < BOX_DRAG_THRESHOLD)
+        return;
+      gesture.started = true;
+      suppressClick.current = true;
+      element.focus({ preventScroll: true });
+      element.setPointerCapture(event.pointerId);
+    }
+    const box = element.querySelector<SVGRectElement>('[data-selection-box]');
+    const point =
+      box?.ownerSVGElement && svgPoint(box.ownerSVGElement, event.clientX, event.clientY);
+    if (box && point) drawSelectionBox(box, gesture.origin, point);
+  };
+
+  const finishDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const gesture = drag.current;
+    if (!gesture || gesture.id !== event.pointerId) return;
+    drag.current = undefined;
+    const box = event.currentTarget.querySelector<SVGRectElement>('[data-selection-box]');
+    if (!box || !gesture.started) return;
+    if (event.type === 'pointerup' && box.ownerSVGElement && onBoxSelect) {
+      const point = svgPoint(box.ownerSVGElement, event.clientX, event.clientY);
+      if (point) {
+        drawSelectionBox(box, gesture.origin, point);
+        const bounds = box.getBBox();
+        const indices = new Set<number>();
+        event.currentTarget.querySelectorAll<SVGRectElement>('[data-note-index]').forEach((hit) => {
+          const note = hit.getBBox();
+          if (
+            note.x <= bounds.x + bounds.width &&
+            note.x + note.width >= bounds.x &&
+            note.y <= bounds.y + bounds.height &&
+            note.y + note.height >= bounds.y
+          ) {
+            indices.add(Number(hit.dataset.noteIndex));
+          }
+        });
+        onBoxSelect([...indices]);
+      }
+    }
+    box.removeAttribute('data-box-visible');
+  };
 
   const description = score
     .map(
@@ -159,12 +243,24 @@ export default function ScorePreview({
         onSelect &&
         ((event) => {
           if (!(event.target instanceof Element)) return;
+          if (suppressClick.current) {
+            suppressClick.current = false;
+            return;
+          }
           const hit = event.target.closest<SVGElement>('[data-note-index]');
           event.currentTarget.focus({ preventScroll: true });
           onSelect(hit ? Number(hit.dataset.noteIndex) : null, !!hit && event.shiftKey);
         })
       }
       onKeyDown={onKeyDown}
+      onPointerDown={startDrag}
+      onPointerMove={moveDrag}
+      onPointerUp={finishDrag}
+      onPointerCancel={finishDrag}
+      onLostPointerCapture={finishDrag}
+      onPointerLeave={(event) => {
+        if (!drag.current?.started) finishDrag(event);
+      }}
     />
   );
 }
@@ -172,6 +268,7 @@ export default function ScorePreview({
 ScorePreview.defaultProps = {
   selection: undefined,
   onSelect: undefined,
+  onBoxSelect: undefined,
   onKeyDown: undefined,
   describedBy: undefined,
 };

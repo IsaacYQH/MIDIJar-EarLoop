@@ -1,6 +1,7 @@
 import type { Note } from './model';
 import {
   cleanScoreTies,
+  filterScoreNotes,
   replaceScoreRange,
   scoreMeasures,
   transcribeTake,
@@ -29,6 +30,15 @@ test('cuts and pastes notes and rests without tying newly adjacent notes togethe
   expect(replaceScoreRange([], 0, 0, original.slice(0, 2))).toEqual([first, eighth]);
   expect(original[0]).toBe(first);
   expect(first.tie).toBe(true);
+});
+
+test('selects disjoint notes without tying across gaps in the selection', () => {
+  const note: ScoreNote = { pitch: 60, duration: 'q' };
+  const tied: ScoreNote = { ...note, tie: true };
+  const score = [tied, tied, tied, tied, note];
+  const selected = new Set([0, 3, 4]);
+  expect(filterScoreNotes(score, (index) => selected.has(index))).toEqual([note, tied, note]);
+  expect(filterScoreNotes(score, (index) => !selected.has(index))).toEqual([tied, note]);
 });
 
 test('quantizes a melody from its first onset and writes a real rest between notes', () => {
